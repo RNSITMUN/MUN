@@ -16,3 +16,4 @@ lighthouse-report*
 service-account*.json
 .temp_data/
 .data/
+*.sqlite
