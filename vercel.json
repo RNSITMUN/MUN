@@ -3,6 +3,11 @@
   "trailingSlash": false,
   "redirects": [
     {
+      "source": "/",
+      "destination": "https://mun-gold.vercel.app/",
+      "permanent": false
+    },
+    {
       "source": "/:path*.html",
       "destination": "https://mun-gold.vercel.app/:path*",
       "permanent": false
