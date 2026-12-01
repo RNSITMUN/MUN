@@ -2,8 +2,8 @@
  * ============================================================================
  * PLASTIC-FREE KADALEKAYI PARISHE 2026 - GOOGLE APPS SCRIPT BACKEND
  * Hosted by RNSIT MUNSoc
- * ==========================================================================
- *
+ * ============================================================================
+ * 
  * INSTRUCTIONS FOR DEPLOYMENT:
  * 1. Open Google Sheets (create a new blank spreadsheet, e.g. "Kadalekayi Parishe 2026 Data").
  * 2. Click Extensions > Apps Script.
@@ -165,30 +165,66 @@ function handleBagSubmission(data) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(CONFIG.SUBMISSIONS_SHEET);
 
+  const canonicalHeaders = [
+    "Timestamp",
+    "Full Name",
+    "USN",
+    "Branch",
+    "Semester",
+    "Email",
+    "Bags Made",
+    "Photo Drive Link",
+    "Status"
+  ];
+
   if (!sheet) {
     sheet = ss.insertSheet(CONFIG.SUBMISSIONS_SHEET);
-    sheet.appendRow([
-      "Timestamp",
-      "USN",
-      "Full Name",
-      "Bags Made",
-      "Photo Drive Link",
-      "Status"
-    ]);
+    sheet.appendRow(canonicalHeaders);
     sheet.setFrozenRows(1);
-    sheet.getRange(1, 1, 1, 6).setFontWeight("bold").setBackground("#F4EFE6");
+    sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
   }
 
-  const usn = String(data.usn || "").trim().toUpperCase();
+  // Ensure existing sheets cleanly support Branch, Semester & Email without shifting existing rows
+  let lastCol = sheet.getLastColumn();
+  let headers = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(canonicalHeaders);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
+    headers = canonicalHeaders.slice();
+  } else if (sheet.getLastRow() === 1 && headers.indexOf("Branch") === -1) {
+    sheet.getRange(1, 1, 1, canonicalHeaders.length).setValues([canonicalHeaders]).setFontWeight("bold").setBackground("#F4EFE6");
+    headers = canonicalHeaders.slice();
+  } else {
+    ["Branch", "Semester", "Email"].forEach(function (colName) {
+      if (headers.indexOf(colName) === -1) {
+        headers.push(colName);
+        sheet.getRange(1, headers.length).setValue(colName).setFontWeight("bold").setBackground("#F4EFE6");
+      }
+    });
+  }
+
   const fullName = String(data.fullName || "").trim();
+  const usn = String(data.usn || "").trim().toUpperCase();
+  const department = String(data.department || "").trim();
+  const semester = String(data.semester || "").trim();
+  const email = String(data.email || "").trim().toLowerCase();
   const bagCount = parseInt(data.bagCount, 10);
   const photoBase64 = data.photoBase64;
   const fileName = data.fileName || ("BagSubmission_" + usn + ".jpg");
 
-  if (!usn || !fullName) {
+  if (!fullName || !usn || !department || !semester || !email) {
     return createJsonResponse({
       status: "error",
-      message: "USN and Full Name are required."
+      message: "Full Name, USN, Branch, Semester, and Email are required."
+    });
+  }
+
+  if (!["1", "3", "5", "7"].includes(semester)) {
+    return createJsonResponse({
+      status: "error",
+      message: "Please select a valid semester (1, 3, 5, or 7)."
     });
   }
 
@@ -202,8 +238,23 @@ function handleBagSubmission(data) {
   if (!photoBase64) {
     return createJsonResponse({
       status: "error",
-      message: "A photograph with the stamped bags is required."
+      message: "A geotag photograph with the stamped bags is required."
     });
+  }
+
+  // Prevent duplicate submission for the same USN
+  const usnColIdx = headers.indexOf("USN");
+  if (usnColIdx !== -1 && sheet.getLastRow() > 1) {
+    const existingRows = sheet.getDataRange().getValues();
+    for (let i = 1; i < existingRows.length; i++) {
+      if (String(existingRows[i][usnColIdx]).trim().toUpperCase() === usn) {
+        return createJsonResponse({
+          status: "error",
+          code: "DUPLICATE_SUBMISSION",
+          message: "Submission for USN " + usn + " has already been recorded."
+        });
+      }
+    }
   }
 
   // Upload image to Google Drive
@@ -238,20 +289,36 @@ function handleBagSubmission(data) {
     });
   }
 
-  const timestamp = new Date();
-  sheet.appendRow([
-    timestamp,
-    usn,
-    fullName,
-    bagCount,
-    fileUrl,
-    "Submitted for Verification"
-  ]);
+  const rowMap = {
+    "Timestamp": new Date(),
+    "Full Name": fullName,
+    "USN": usn,
+    "Branch": department,
+    "Semester": semester,
+    "Email": email,
+    "Bags Made": bagCount,
+    "Photo Drive Link": fileUrl,
+    "Status": "Pending Manual Verification"
+  };
+
+  const orderedRow = headers.map(function (col) {
+    return rowMap.hasOwnProperty(col) ? rowMap[col] : "";
+  });
+
+  sheet.appendRow(orderedRow);
 
   return createJsonResponse({
     status: "success",
-    message: "Bags submitted successfully! Your submission is recorded.",
-    data: { usn: usn, fullName: fullName, bagCount: bagCount, fileUrl: fileUrl }
+    message: "Submission saved for manual verification!",
+    data: {
+      usn: usn,
+      fullName: fullName,
+      department: department,
+      semester: semester,
+      email: email,
+      bagCount: bagCount,
+      fileUrl: fileUrl
+    }
   });
 }
 

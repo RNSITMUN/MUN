@@ -31,7 +31,7 @@
   let regForm, regAlert, regSuccessView, submitRegBtn;
   let nameInput, usnInput, deptInput, semSelect, emailInput, phoneInput;
   let boothOverlay, btnCloseBooth, formBooth, boothAlert, boothSuccessView, submitBoothBtn;
-  let boothUsnInput, boothNameInput, boothBagCountInput, boothPhotoInput;
+  let boothUsnInput, boothNameInput, boothDeptSelect, boothSemSelect, boothEmailInput, boothBagCountInput, boothPhotoInput;
   let boothDropzone, dropzoneEmpty, dropzonePreview, boothPreviewImg, boothFilename;
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -58,6 +58,9 @@
 
     boothUsnInput = document.getElementById("booth-usn");
     boothNameInput = document.getElementById("booth-name");
+    boothDeptSelect = document.getElementById("booth-dept");
+    boothSemSelect = document.getElementById("booth-sem");
+    boothEmailInput = document.getElementById("booth-email");
     boothBagCountInput = document.getElementById("booth-bag-count");
     boothPhotoInput = document.getElementById("booth-photo-input");
     boothDropzone = document.getElementById("booth-dropzone");
@@ -121,8 +124,11 @@
   function spawnPeanutParticle(parentEl) {
     const particle = document.createElement("span");
     particle.className = "peanut-particle";
-    particle.textContent = "🥜";
     particle.setAttribute("aria-hidden", "true");
+    particle.innerHTML =
+      '<svg width="12" height="18" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z" fill="#C98A53" stroke="#5E3516" stroke-width="2.6"/>' +
+      '</svg>';
     parentEl.appendChild(particle);
 
     setTimeout(() => {
@@ -141,11 +147,19 @@
       await handleRegistrationSubmit();
     });
 
-    // Track CTA button clicks via Vercel Web Analytics
+    // Track CTA button & WhatsApp contact clicks via Vercel Web Analytics
     document.querySelectorAll(".btn-register, .nav-link-cta").forEach(btn => {
       btn.addEventListener("click", () => {
         trackEvent("CTA_Register_Click", {
           location: btn.classList.contains("nav-link-cta") ? "navbar" : "hero"
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-wa]").forEach(link => {
+      link.addEventListener("click", () => {
+        trackEvent("WhatsApp_Help_Click", {
+          contact: link.getAttribute("data-wa")
         });
       });
     });
@@ -171,11 +185,10 @@
     }
 
     // Validate USN (e.g. 1IB25CS205 / 1RN23CS042)
-    const usnRegex = /^[1-4][A-Z0-9]{2}[0-9]{2}[A-Z]{2}[0-9]{3}$/i;
     if (!usn) {
       showInputError("reg-usn", "USN is required.");
       hasErrors = true;
-    } else if (!usnRegex.test(usn) && usn.length !== 10) {
+    } else if (!isValidUSN(usn)) {
       showInputError("reg-usn", "Please enter a valid 10-character USN (e.g. 1IB25CS205).");
       hasErrors = true;
     }
@@ -206,11 +219,10 @@
     }
 
     // Validate Email
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email) {
       showInputError("reg-email", "Email address is required.");
       hasErrors = true;
-    } else if (!emailRegex.test(email)) {
+    } else if (!isValidEmail(email)) {
       showInputError("reg-email", "Please enter a valid email address.");
       hasErrors = true;
     }
@@ -277,6 +289,12 @@
   }
 
   function initPhotoBooth() {
+    const heroSubmitBtn = document.getElementById("btn-hero-submit-bags");
+    const navSubmitBtn = document.getElementById("btn-nav-submit-bags");
+
+    if (heroSubmitBtn) heroSubmitBtn.addEventListener("click", openBoothModal);
+    if (navSubmitBtn) navSubmitBtn.addEventListener("click", openBoothModal);
+
     if (!boothOverlay || !formBooth) return;
 
     if (btnCloseBooth) {
@@ -351,19 +369,46 @@
     hideAlert(boothAlert);
     clearAllErrors(formBooth);
 
-    const usn = boothUsnInput.value.trim().toUpperCase();
     const fullName = boothNameInput.value.trim();
+    const usn = boothUsnInput.value.trim().toUpperCase();
+    const department = boothDeptSelect ? boothDeptSelect.value.trim() : "";
+    const semester = boothSemSelect ? boothSemSelect.value.trim() : "";
+    const email = boothEmailInput ? boothEmailInput.value.trim() : "";
     const bagCount = parseInt(boothBagCountInput.value, 10);
 
     let hasErrors = false;
 
-    if (!usn || usn.length < 5) {
-      showInputError("booth-usn", "Please enter your valid USN.");
+    if (!fullName || fullName.length < 2) {
+      showInputError("booth-name", "Please enter your full name.");
       hasErrors = true;
     }
 
-    if (!fullName || fullName.length < 2) {
-      showInputError("booth-name", "Please enter your full name.");
+    if (!usn) {
+      showInputError("booth-usn", "Registered USN is required.");
+      hasErrors = true;
+    } else if (!isValidUSN(usn)) {
+      showInputError("booth-usn", "Please enter a valid 10-character USN (e.g. 1IB25CS205).");
+      hasErrors = true;
+    }
+
+    if (!department || department.length < 2) {
+      showInputError("booth-dept", "Please select your branch.");
+      hasErrors = true;
+    }
+
+    if (!semester) {
+      showInputError("booth-sem", "Please select your semester.");
+      hasErrors = true;
+    } else if (!CONFIG.ALLOWED_SEMESTERS.includes(semester)) {
+      showInputError("booth-sem", "Semester must be 1, 3, 5, or 7.");
+      hasErrors = true;
+    }
+
+    if (!email) {
+      showInputError("booth-email", "Email address is required.");
+      hasErrors = true;
+    } else if (!isValidEmail(email)) {
+      showInputError("booth-email", "Please enter a valid email address.");
       hasErrors = true;
     }
 
@@ -373,7 +418,7 @@
     }
 
     if (!boothPhotoBase64) {
-      showInputError("booth-photo", "Please take or upload a photograph with your bags.");
+      showInputError("booth-photo", "Please upload 1 geotag photo holding your stamped bags.");
       hasErrors = true;
     }
 
@@ -381,14 +426,17 @@
 
     const submittedUSNs = getStoredUSNs(CONFIG.STORAGE_KEYS.SUBMITTED_USNS);
     if (submittedUSNs.includes(usn)) {
-      showAlert(boothAlert, "error", `Bags for USN ${usn} have already been submitted on this device.`);
+      showAlert(boothAlert, "error", `Submission for USN ${usn} has already been recorded on this device.`);
       return;
     }
 
     const payload = {
       action: "submit_bags",
-      usn,
       fullName,
+      usn,
+      department,
+      semester,
+      email,
       bagCount,
       photoBase64: boothPhotoBase64,
       fileName: boothPhotoName || `Bags_${usn}.jpg`
@@ -401,7 +449,9 @@
       if (response.status === "success") {
         saveStoredUSN(CONFIG.STORAGE_KEYS.SUBMITTED_USNS, usn);
         trackEvent("Bags_Verified_Success", {
-          bagCount: bagCount
+          department: department,
+          bagCount: bagCount,
+          semester: semester
         });
         formBooth.setAttribute("hidden", "true");
         boothSuccessView.removeAttribute("hidden");
@@ -409,7 +459,7 @@
         showAlert(boothAlert, "error", response.message || "Failed to submit. Please try again.");
       }
     } catch (err) {
-      showAlert(boothAlert, "error", "Network error while uploading photo.");
+      showAlert(boothAlert, "error", "Network error while uploading photo. Please try again.");
       console.error("Booth error:", err);
     } finally {
       setButtonLoading(submitBoothBtn, false);
@@ -487,6 +537,9 @@
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload)
       });
+      if (!response.ok) {
+        throw new Error(`Server returned HTTP ${response.status}`);
+      }
       return await response.json();
     }
 
@@ -502,6 +555,14 @@
   }
 
   // --- 4. HELPERS ---
+  function isValidUSN(usn) {
+    const usnRegex = /^[1-4][A-Z0-9]{2}[0-9]{2}[A-Z]{2}[0-9]{3}$/i;
+    return usnRegex.test(usn) || usn.length === 10;
+  }
+
+  function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  }
   function showInputError(fieldKey, message) {
     const errorEl = document.getElementById(`err-${fieldKey}`);
     const inputEl = document.getElementById(fieldKey);
