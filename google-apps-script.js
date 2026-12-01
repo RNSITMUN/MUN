@@ -174,6 +174,7 @@ function handleBagSubmission(data) {
     "Email",
     "Bags Made",
     "Photo Drive Link",
+    "Geotag",
     "Status"
   ];
 
@@ -184,7 +185,7 @@ function handleBagSubmission(data) {
     sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
   }
 
-  // Ensure existing sheets cleanly support Branch, Semester & Email without shifting existing rows
+  // Ensure existing sheets cleanly support Branch, Semester, Email & Geotag without shifting existing rows
   let lastCol = sheet.getLastColumn();
   let headers = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
 
@@ -197,7 +198,7 @@ function handleBagSubmission(data) {
     sheet.getRange(1, 1, 1, canonicalHeaders.length).setValues([canonicalHeaders]).setFontWeight("bold").setBackground("#F4EFE6");
     headers = canonicalHeaders.slice();
   } else {
-    ["Branch", "Semester", "Email"].forEach(function (colName) {
+    ["Branch", "Semester", "Email", "Geotag"].forEach(function (colName) {
       if (headers.indexOf(colName) === -1) {
         headers.push(colName);
         sheet.getRange(1, headers.length).setValue(colName).setFontWeight("bold").setBackground("#F4EFE6");
@@ -211,6 +212,7 @@ function handleBagSubmission(data) {
   const semester = String(data.semester || "").trim();
   const email = String(data.email || "").trim().toLowerCase();
   const bagCount = parseInt(data.bagCount, 10);
+  const geotagLocation = String(data.geotagLocation || "Uploaded File").trim();
   const photoBase64 = data.photoBase64;
   const fileName = data.fileName || ("BagSubmission_" + usn + ".jpg");
 
@@ -298,6 +300,7 @@ function handleBagSubmission(data) {
     "Email": email,
     "Bags Made": bagCount,
     "Photo Drive Link": fileUrl,
+    "Geotag": geotagLocation,
     "Status": "Pending Manual Verification"
   };
 
@@ -306,6 +309,15 @@ function handleBagSubmission(data) {
   });
 
   sheet.appendRow(orderedRow);
+
+  // Ensure numeric columns never inherit Date/Time formatting (e.g. 3 -> 02/01/1900)
+  const lastRow = sheet.getLastRow();
+  ["Bags Made", "Semester"].forEach(function (numCol) {
+    const colIdx = headers.indexOf(numCol);
+    if (colIdx !== -1 && lastRow > 1) {
+      sheet.getRange(2, colIdx + 1, lastRow - 1, 1).setNumberFormat("0");
+    }
+  });
 
   return createJsonResponse({
     status: "success",

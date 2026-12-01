@@ -2334,14 +2334,46 @@ a {
   padding: 0.72rem 1.25rem;
 }
 
+.geotag-picker-row {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.btn-open-cam {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  background-color: var(--color-peanut);
+  color: #FFFFFF;
+  border: 1.5px solid #5A3318;
+  border-radius: 3px;
+  padding: 0.55rem 0.7rem;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-open-cam:hover {
+  background-color: #5A3318;
+}
+
 .photo-dropzone {
   border: 1.5px dashed #B8A385;
   background: rgba(255, 254, 252, 0.92);
   border-radius: 3px;
-  padding: 0.62rem 0.85rem;
+  padding: 0.55rem 0.65rem;
   text-align: center;
   position: relative;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
@@ -2364,7 +2396,7 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
+  gap: 0.4rem;
 }
 
 .dropzone-camera-svg {
@@ -2373,35 +2405,440 @@ a {
 }
 
 .dropzone-empty p {
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: #4A3525;
   margin: 0;
+  white-space: nowrap;
 }
 
-.dropzone-filled {
+/* Live In-Form Geotag Camera Box */
+.geotag-cam-box {
+  background: #1F1B16;
+  border: 1.5px solid #724424;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cam-gps-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 0.65rem;
+  background: #2C2218;
+  color: #F3EBDD;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.gps-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #E2A03F;
+  flex-shrink: 0;
+}
+
+.gps-status-dot.is-locked {
+  background: #4ADE80;
+}
+
+.gps-status-dot.is-error {
+  background: #F87171;
+}
+
+.gps-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-viewport-wrap {
+  position: relative;
+  width: 100%;
+  background: #120F0C;
+  aspect-ratio: 4 / 3;
+  max-height: 270px;
+  overflow: hidden;
+}
+
+.cam-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cam-video.is-mirrored {
+  transform: scaleX(-1);
+}
+
+/* Authentic Floating GPS Map Camera Card in Live Viewfinder */
+.cam-live-card {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 6px;
+  background: rgba(16, 15, 13, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+.cam-live-minimap {
+  position: relative;
+  width: 64px;
+  min-width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  overflow: hidden;
+  background:
+    linear-gradient(155deg, transparent 42%, #ffffff 42%, #ffffff 48%, transparent 48%),
+    linear-gradient(65deg, transparent 54%, #e4bc7a 54%, #e4bc7a 58%, transparent 58%),
+    radial-gradient(circle at 75% 25%, #cbe0c4 0%, #cbe0c4 28%, #eae4d3 29%);
+  background-color: #eae4d3;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.65rem;
 }
 
-.booth-preview-thumb {
-  width: 44px;
-  height: 44px;
+.cam-minimap-tile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  border-radius: 2px;
-  border: 1.5px solid var(--color-green);
 }
 
-#booth-filename {
-  font-size: 0.8rem;
+.cam-minimap-ring {
+  position: relative;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(39, 115, 75, 0.22);
+  border: 1.5px solid rgba(39, 115, 75, 0.78);
+}
+
+.cam-minimap-pin {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -82%);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+.cam-minimap-tag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  background: rgba(18, 15, 12, 0.8);
+  color: #FAF6EE;
+  font-size: 6.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 2px 0;
+  line-height: 1;
+}
+
+.cam-live-meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cam-live-badge {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(39, 71, 51, 0.92);
+  color: #F3EBDD;
+  font-size: 7.5px;
+  font-weight: 700;
+  padding: 1.5px 5px;
+  border-radius: 3px;
+  line-height: 1.2;
+}
+
+.cam-badge-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: #4ADE80;
+}
+
+.cam-live-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-live-street {
+  font-size: 8px;
+  color: #EAE2D3;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-live-coords {
+  font-size: 8px;
+  font-family: monospace;
+  color: #D8E8DC;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-live-time {
+  font-size: 7.5px;
+  color: #C9BFA9;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-controls-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.45rem;
+  padding: 0.5rem 0.6rem;
+  background: #2C2218;
+}
+
+.btn-cam-capture {
+  background: var(--color-green);
+  color: #FFFFFF;
+  border: 1px solid #355C43;
+  border-radius: 3px;
+  padding: 0.48rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-cam-capture:hover {
+  background: var(--color-green-hover);
+}
+
+.btn-cam-secondary {
+  background: rgba(250, 246, 238, 0.14);
+  color: #FAF6EE;
+  border: 1px solid rgba(250, 246, 238, 0.28);
+  border-radius: 3px;
+  padding: 0.48rem 0.7rem;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-cam-secondary:hover {
+  background: rgba(250, 246, 238, 0.24);
+}
+
+/* Captured / Uploaded Photo Preview Box */
+.geotag-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  background: rgba(255, 254, 252, 0.94);
+  border: 1.5px solid var(--color-green);
+  border-radius: 3px;
+}
+
+.booth-preview-thumb-lg {
+  width: 88px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid #C4B298;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.preview-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.preview-filename {
+  font-size: 0.78rem;
+  font-weight: 700;
   color: var(--color-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 200px;
+}
+
+.preview-geotag-meta {
+  font-size: 0.7rem;
+  color: var(--color-green);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.22rem;
+}
+
+.btn-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  background: #F4EAD8;
+  border: 1px solid #C4B298;
+  border-radius: 3px;
+  padding: 0.2rem 0.48rem;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #4A2810;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-preview-chip:hover {
+  background: #EAE0CA;
+  border-color: var(--color-peanut);
+}
+
+.btn-download-chip {
+  background: #EBF3ED;
+  border-color: #2E653E;
+  color: #1A472A;
+}
+
+.btn-download-chip:hover {
+  background: #DCECDF;
+}
+
+.btn-retake-photo {
+  background: none;
+  border: none;
+  padding: 0.15rem 0.2rem;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--color-terracotta);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Large Photo Preview & Download Lightbox */
+.photo-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 14, 10, 0.88);
+  backdrop-filter: blur(4px);
+  z-index: 1150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.photo-lightbox-backdrop:not([hidden]) {
+  display: flex;
+}
+
+.photo-lightbox-box {
+  background: #1F1B16;
+  border: 1.5px solid #874D25;
+  border-radius: 6px;
+  padding: 0.75rem;
+  max-width: min(94vw, 760px);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
+  animation: modalCrackOpen 0.2s ease-out;
+}
+
+.lightbox-img {
+  width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+  border-radius: 3px;
+  background: #120F0C;
+  display: block;
+}
+
+.lightbox-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.btn-lightbox-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--color-green);
+  color: #FFFFFF;
+  border: 1px solid #355C43;
+  border-radius: 3px;
+  padding: 0.5rem 0.95rem;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-lightbox-download:hover {
+  background: var(--color-green-hover);
+}
+
+.btn-lightbox-close {
+  background: #F4EAD8;
+  color: #4A2810;
+  border: 1px solid #B8A385;
+  border-radius: 3px;
+  padding: 0.5rem 0.95rem;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-lightbox-close:hover {
+  background: #FAF6EE;
 }
 
 @media (max-width: 600px) {
