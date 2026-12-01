@@ -1,712 +1,828 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Thank You, See You in the Next Edition — RNSMUN</title>
-  
-  <meta name="description" content="Thank you for participating in RNSMUN 2026. The conference has concluded. See you in the next edition!">
-  <meta property="og:title" content="Thank You, See You in the Next Edition — RNSMUN">
-  <meta property="og:description" content="The gavels have rested and the debates have adjourned. Thank you for making RNSMUN 2026 an indelible landmark. See you in the next edition!">
-  <meta property="og:type" content="website">
-  <meta property="og:image" content="/assets/Logos/MUN_logo.webp">
-  <meta name="theme-color" content="#070205">
+  <title>Plastic-Free Kadalekayi Parishe 2026 | RNSIT MUNSoc</title>
+  <meta name="description"
+    content="Turning old newspapers into eco-friendly carry bags for Bengaluru's beloved groundnut fair. Dec 2–4, 2026 at RNSIT Mechanical Block Quadrangle.">
 
-  <link rel="icon" type="image/webp" href="/assets/Logos/MUN_logo.webp">
+  <link rel="icon" type="image/jpeg" href="assets/paper-bag.jpg">
+
+  <!-- Editorial Google Fonts: Fraunces & Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
 
-  <style>
-    :root {
-      --bg-deep: #070205;
-      --bg-card: rgba(22, 6, 14, 0.72);
-      --bg-card-hover: rgba(30, 8, 19, 0.85);
-      --border-gold: rgba(226, 183, 85, 0.22);
-      --border-gold-bright: rgba(226, 183, 85, 0.55);
-      --gold-primary: #E2B755;
-      --gold-light: #FBF0CC;
-      --gold-dark: #A37F2F;
-      --crimson-glow: #6C0D2C;
-      --crimson-light: #9B1D43;
-      --text-light: #FFFDF9;
-      --text-muted: rgba(255, 253, 249, 0.7);
-      --text-subtle: rgba(255, 253, 249, 0.45);
-      --font-serif: 'Cinzel', Georgia, serif;
-      --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-body: 'Plus Jakarta Sans', sans-serif;
-    }
+  <link rel="stylesheet" href="styles.css">
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    html, body {
-      width: 100%;
-      min-height: 100%;
-      background-color: var(--bg-deep);
-      color: var(--text-light);
-      font-family: var(--font-sans);
-      overflow-x: hidden;
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Ambient Canvas */
-    #ambient-canvas {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    /* Ambient Radial Lighting */
-    .ambient-glow {
-      position: fixed;
-      top: -20%;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 900px;
-      height: 700px;
-      background: radial-gradient(circle, rgba(108, 13, 44, 0.42) 0%, rgba(108, 13, 44, 0.12) 50%, transparent 75%);
-      filter: blur(80px);
-      pointer-events: none;
-      z-index: 1;
-      opacity: 0.9;
-    }
-
-    .ambient-glow-bottom {
-      position: fixed;
-      bottom: -30%;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 800px;
-      height: 600px;
-      background: radial-gradient(circle, rgba(226, 183, 85, 0.12) 0%, rgba(108, 13, 44, 0.08) 50%, transparent 75%);
-      filter: blur(90px);
-      pointer-events: none;
-      z-index: 1;
-    }
-
-    /* Page Container */
-    .page-wrap {
-      position: relative;
-      z-index: 2;
-      width: 100%;
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 3rem 1.5rem 5rem;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      min-height: 100vh;
-      justify-content: space-between;
-    }
-
-    /* Top Brand Bar */
-    .top-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      padding-bottom: 2.5rem;
-      border-bottom: 1px solid rgba(226, 183, 85, 0.15);
-      flex-wrap: wrap;
-      gap: 1rem;
-    }
-
-    .brand-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 14px;
-      text-decoration: none;
-      color: inherit;
-    }
-
-    .brand-logo {
-      width: 46px;
-      height: 46px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 1.5px solid var(--gold-primary);
-      box-shadow: 0 0 20px rgba(226, 183, 85, 0.3);
-      background: #120309;
-    }
-
-    .brand-title {
-      font-family: var(--font-serif);
-      font-size: 1.05rem;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-      color: var(--text-light);
-      text-transform: uppercase;
-      line-height: 1.2;
-    }
-
-    .brand-sub {
-      font-size: 0.72rem;
-      font-weight: 500;
-      letter-spacing: 0.18em;
-      color: var(--gold-primary);
-      text-transform: uppercase;
-    }
-
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(108, 13, 44, 0.35);
-      border: 1px solid rgba(226, 183, 85, 0.3);
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--gold-light);
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-    }
-
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--gold-primary);
-      box-shadow: 0 0 10px var(--gold-primary);
-      animation: pulse 2.2s infinite ease-in-out;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 0.4; transform: scale(0.9); }
-      50% { opacity: 1; transform: scale(1.3); }
-    }
-
-    /* Main Content Section */
-    .main-content {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      padding: 4.5rem 0 3.5rem;
-      max-width: 900px;
-      width: 100%;
-    }
-
-    .crest-icon-wrap {
-      width: 104px;
-      height: 104px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 35% 30%, rgba(226, 183, 85, 0.25) 0%, rgba(108, 13, 44, 0.35) 60%, rgba(7, 2, 5, 0.9) 100%);
-      border: 2px solid var(--gold-primary);
-      box-shadow: 0 0 40px rgba(226, 183, 85, 0.28), inset 0 0 25px rgba(108, 13, 44, 0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 2.2rem;
-      position: relative;
-      animation: floatAura 6s ease-in-out infinite;
-    }
-
-    .crest-icon-wrap::after {
-      content: '';
-      position: absolute;
-      inset: -6px;
-      border-radius: 50%;
-      border: 1px dashed rgba(226, 183, 85, 0.35);
-      animation: rotateSlow 24s linear infinite;
-    }
-
-    @keyframes floatAura {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-8px); }
-    }
-
-    @keyframes rotateSlow {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-
-    .crest-icon-wrap img {
-      width: 68px;
-      height: 68px;
-      object-fit: contain;
-      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
-    }
-
-    .kicker {
-      font-size: 0.85rem;
-      font-weight: 700;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--gold-primary);
-      margin-bottom: 1.25rem;
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .kicker::before, .kicker::after {
-      content: '';
-      width: 32px;
-      height: 1px;
-      background: linear-gradient(to right, transparent, var(--gold-primary));
-    }
-
-    .kicker::after {
-      background: linear-gradient(to left, transparent, var(--gold-primary));
-    }
-
-    .hero-title {
-      font-family: var(--font-serif);
-      font-size: clamp(2.4rem, 6.2vw, 4.4rem);
-      font-weight: 800;
-      letter-spacing: 0.02em;
-      line-height: 1.14;
-      text-transform: uppercase;
-      margin-bottom: 1.6rem;
-      background: linear-gradient(135deg, #FFFFFF 0%, #FFF4D9 35%, #E2B755 70%, #A8812C 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      text-shadow: 0 10px 40px rgba(108, 13, 44, 0.35);
-    }
-
-    .hero-description {
-      font-family: var(--font-body);
-      font-size: clamp(1rem, 2vw, 1.22rem);
-      line-height: 1.85;
-      color: var(--text-muted);
-      max-width: 760px;
-      margin: 0 auto 3rem;
-      font-weight: 400;
-    }
-
-    .hero-description strong {
-      color: var(--gold-light);
-      font-weight: 600;
-    }
-
-    /* Stat Ribbons */
-    .stat-ribbon {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 1.25rem;
-      width: 100%;
-      max-width: 960px;
-      margin-bottom: 3.5rem;
-    }
-
-    .stat-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-gold);
-      border-radius: 14px;
-      padding: 1.6rem 1.2rem;
-      text-align: center;
-      backdrop-filter: blur(16px);
-      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .stat-card::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: linear-gradient(90deg, transparent, var(--gold-primary), transparent);
-      opacity: 0.7;
-    }
-
-    .stat-card:hover {
-      background: var(--bg-card-hover);
-      border-color: var(--border-gold-bright);
-      transform: translateY(-4px);
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4), 0 0 24px rgba(226, 183, 85, 0.15);
-    }
-
-    .stat-num {
-      font-family: var(--font-serif);
-      font-size: clamp(1.8rem, 3.2vw, 2.5rem);
-      font-weight: 800;
-      color: var(--gold-light);
-      line-height: 1.1;
-      margin-bottom: 0.45rem;
-      letter-spacing: -0.01em;
-    }
-
-    .stat-label {
-      font-size: 0.76rem;
-      font-weight: 600;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--text-subtle);
-    }
-
-    /* Editorial Reflection Box */
-    .reflection-box {
-      width: 100%;
-      max-width: 860px;
-      background: linear-gradient(145deg, rgba(32, 8, 20, 0.7) 0%, rgba(15, 3, 9, 0.85) 100%);
-      border: 1px solid var(--border-gold);
-      border-radius: 18px;
-      padding: 2.8rem 2.4rem;
-      text-align: center;
-      position: relative;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-      backdrop-filter: blur(20px);
-      margin-bottom: 1.5rem;
-    }
-
-    .quote-icon {
-      font-family: var(--font-serif);
-      font-size: 3.6rem;
-      color: var(--gold-primary);
-      opacity: 0.35;
-      line-height: 1;
-      margin-bottom: 0.5rem;
-    }
-
-    .reflection-quote {
-      font-family: var(--font-body);
-      font-size: clamp(1.05rem, 1.8vw, 1.25rem);
-      font-style: italic;
-      color: var(--text-light);
-      line-height: 1.8;
-      margin-bottom: 1.6rem;
-    }
-
-    .reflection-author {
-      font-size: 0.82rem;
-      font-weight: 700;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: var(--gold-primary);
-    }
-
-    .reflection-sub {
-      font-size: 0.72rem;
-      letter-spacing: 0.1em;
-      color: var(--text-subtle);
-      margin-top: 4px;
-    }
-
-    /* Action & Stay Tuned Row */
-    .action-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 1.2rem;
-      flex-wrap: wrap;
-      width: 100%;
-      margin-bottom: 1.5rem;
-    }
-
-    .btn-gold {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 14px 30px;
-      background: linear-gradient(135deg, #E2B755 0%, #C49733 100%);
-      color: #120309;
-      font-family: var(--font-sans);
-      font-weight: 800;
-      font-size: 0.88rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      border-radius: 999px;
-      text-decoration: none;
-      border: 1px solid #FFE7A3;
-      box-shadow: 0 8px 24px rgba(226, 183, 85, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-      transition: all 0.28s ease;
-      cursor: pointer;
-    }
-
-    .btn-gold:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 12px 32px rgba(226, 183, 85, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.6);
-      background: linear-gradient(135deg, #F0C767 0%, #D4A742 100%);
-    }
-
-    .btn-outline {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 14px 28px;
-      background: rgba(255, 253, 249, 0.04);
-      color: var(--text-light);
-      font-family: var(--font-sans);
-      font-weight: 700;
-      font-size: 0.88rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      border-radius: 999px;
-      text-decoration: none;
-      border: 1px solid rgba(226, 183, 85, 0.35);
-      transition: all 0.28s ease;
-      cursor: pointer;
-    }
-
-    .btn-outline:hover {
-      background: rgba(226, 183, 85, 0.12);
-      border-color: var(--gold-primary);
-      transform: translateY(-2px);
-      color: var(--gold-light);
-    }
-
-    /* Toast Notification */
-    .toast-notice {
-      position: fixed;
-      bottom: 2rem;
-      background: #17050E;
-      border: 1px solid var(--gold-primary);
-      color: var(--gold-light);
-      padding: 12px 24px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
-      opacity: 0;
-      transform: translateY(20px);
-      transition: all 0.3s ease;
-      pointer-events: none;
-      z-index: 100;
-    }
-
-    .toast-notice.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    /* Footer */
-    .footer-bar {
-      width: 100%;
-      padding-top: 2.5rem;
-      border-top: 1px solid rgba(226, 183, 85, 0.15);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 1.2rem;
-      font-size: 0.8rem;
-      color: var(--text-subtle);
-    }
-
-    .footer-links {
-      display: flex;
-      align-items: center;
-      gap: 1.5rem;
-    }
-
-    .footer-links a {
-      color: var(--text-muted);
-      text-decoration: none;
-      transition: color 0.2s ease;
-    }
-
-    .footer-links a:hover {
-      color: var(--gold-primary);
-    }
-
-    /* Responsive */
-    @media (max-width: 820px) {
-      .stat-ribbon {
-        grid-template-columns: repeat(2, 1fr);
-      }
-      .page-wrap {
-        padding: 2rem 1.2rem 3rem;
-      }
-      .main-content {
-        padding: 3rem 0 2rem;
-      }
-      .reflection-box {
-        padding: 2rem 1.4rem;
-      }
-      .top-bar, .footer-bar {
-        justify-content: center;
-        text-align: center;
-      }
-    }
-
-    @media (max-width: 480px) {
-      .stat-ribbon {
-        grid-template-columns: 1fr;
-      }
-      .action-row {
-        flex-direction: column;
-        width: 100%;
-      }
-      .btn-gold, .btn-outline {
-        width: 100%;
-        justify-content: center;
-      }
-    }
-  </style>
+  <!-- Vercel Web Analytics -->
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </head>
+
 <body>
 
-  <!-- Background Canvas Animation -->
-  <canvas id="ambient-canvas"></canvas>
-
-  <!-- Ambient Lighting Bleeds -->
-  <div class="ambient-glow" aria-hidden="true"></div>
-  <div class="ambient-glow-bottom" aria-hidden="true"></div>
-
-  <div class="page-wrap">
-    
-    <!-- Top Brand Header -->
-    <header class="top-bar">
-      <a href="/" class="brand-group" aria-label="RNSMUN Home">
-        <img src="/assets/Logos/MUN_logo.webp" alt="RNSMUN Seal" class="brand-logo" onerror="this.style.display='none'">
-        <div>
-          <div class="brand-title">RNSMUN</div>
-          <div class="brand-sub">MUNSoc RNSIT • Bengaluru</div>
-        </div>
+  <!-- MINIMAL, UNOBTRUSIVE TOP NAVIGATION -->
+  <header class="site-header">
+    <div class="header-inner container">
+      <a href="#" class="brand-link" aria-label="RNSIT MUNSoc - Model United Nations Society">
+        <img src="assets/society%20logo.png" alt="RNSIT MUNSoc - Model United Nations Society" class="brand-society-logo">
       </a>
+      <nav class="site-nav">
+        <a href="#initiative" class="nav-link">The Initiative</a>
+        <a href="#register" class="nav-link nav-link-cta">Register</a>
+      </nav>
+    </div>
+  </header>
 
-      <div class="status-badge">
-        <span class="status-dot"></span>
-        <span>Conference Concluded</span>
-      </div>
-    </header>
+  <main>
+    <!-- ================================================================= -->
+    <!-- 1. HERO -->
+    <!-- ================================================================= -->
+    <section class="section-hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <!-- Handcrafted Editorial Poster Title Lockup -->
+          <div class="hero-title-lockup">
+            <div class="title-masthead-bar">
+              <img src="assets/event%20logo.png" alt="An Initiative by Zero Waste Collective" class="hero-event-logo">
+            </div>
 
-    <!-- Main Farewell Hero -->
-    <main class="main-content">
-      
-      <div class="crest-icon-wrap" aria-hidden="true">
-        <img src="/assets/Logos/MUN_logo.webp" alt="RNSMUN Crest" onerror="this.innerHTML='&#9878;'">
-      </div>
+            <h1 class="hero-title">
+              <span class="title-badge-wrap">
+                <span class="stamp-plastic-free" title="Eco-friendly Campus Initiative">
+                  <svg class="stamp-leaf-svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path
+                      d="M1.5 8C1.5 8 4 3 10 3C11.5 3 14.5 4.5 14.5 4.5C14.5 4.5 13 7.5 13 9C13 13 8 14.5 8 14.5C8 14.5 6 12 4 10.5C2.5 9.5 1.5 8 1.5 8Z" />
+                  </svg>
+                  PLASTIC-FREE
+                </span>
+              </span>
 
-      <div class="kicker">RNSIT Model United Nations 2026</div>
+              <!-- Rolling Peanut Thematic Title: English ⟷ Kannada -->
+              <span class="title-wipe-stage" aria-label="Kadalekayi Parishe">
+                <span class="title-lang title-lang-en" aria-hidden="false">Kadalekayi Parishe</span>
+                <span class="title-lang title-lang-kn" lang="kn" aria-hidden="true">ಕಡಲೆಕಾಯಿ ಪರಿಷೆ</span>
 
-      <h1 class="hero-title">Thank You, See You in the Next Edition</h1>
+                <!-- Cute Illustrated Groundnut rolling left-to-right & right-to-left -->
+                <span class="title-rolling-peanut" aria-hidden="true">
+                  <svg class="rolling-peanut-svg" viewBox="0 0 60 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path
+                      d="M3 20C3 13.5 8.5 8 15 8C20 8 23.5 11 26.5 13.5C29.5 11 33 8 38 8C46.5 8 53 13.5 53 20C53 26.5 46.5 32 38 32C33 32 29.5 29 26.5 26.5C23.5 29 20 32 15 32C8.5 32 3 26.5 3 20Z"
+                      fill="#C98A53" stroke="#5E3516" stroke-width="2.2" stroke-linejoin="round" />
+                    <path d="M6 18C6.5 13 10.5 10 15 10C19 10 21.5 12 24 14" stroke="#E9B884" stroke-width="1.6"
+                      stroke-linecap="round" />
+                    <path d="M32 18C34 12 38.5 10 42 10C47 10 50 13 51 17" stroke="#E9B884" stroke-width="1.6"
+                      stroke-linecap="round" />
+                    <path d="M12 14C14 17 14 23 12 26" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                    <path d="M18 13C20 16 20 24 18 27" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                    <path d="M34 14C36 17 36 23 34 26" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                    <path d="M41 13C43 16 43 24 41 27" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                  </svg>
+                </span>
+              </span>
 
-      <p class="hero-description">
-        The gavels have fallen, the committee chambers have adjourned, and an extraordinary weekend of high-caliber debate, international crisis resolution, and diplomacy has officially concluded. To every delegate, executive board member, faculty mentor, and secretariat team member: <strong>thank you for making RNSMUN 2026 historic.</strong>
-      </p>
+              <span class="title-year-badge">
+                <span class="year-rule" aria-hidden="true"></span>
+                <span class="year-num">2026</span>
+                <span class="year-rule" aria-hidden="true"></span>
+              </span>
+            </h1>
+          </div>
 
-      <!-- Stat Milestones -->
-      <section class="stat-ribbon" aria-label="Conference Highlights">
-        <div class="stat-card">
-          <div class="stat-num">2</div>
-          <div class="stat-label">Days of Diplomacy</div>
+          <p class="hero-description">
+            Turning old newspapers into eco-friendly carry bags for Bengaluru's beloved groundnut fair.
+          </p>
+
+          <div class="event-details">
+            <div class="detail-item">
+              <span class="detail-label">Date</span>
+              <span class="detail-val">
+                Dec 2–4, 2026 <span class="detail-sub-tag">(Wed–Fri)</span>
+                <span class="peanut-component peanut-tiny" style="--rot: -6deg;" role="button" tabindex="0"
+                  aria-label="Cute interactive groundnut" title="Tap or hover me!">
+                  <svg class="peanut-svg" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg"
+                    aria-hidden="true">
+                    <path
+                      d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z"
+                      fill="#C98A53" stroke="#5E3516" stroke-width="2.2" stroke-linejoin="round" />
+                    <path d="M18 6C13 6.5 10 10.5 10 15C10 19 12 21.5 14 24" stroke="#E9B884" stroke-width="1.6"
+                      stroke-linecap="round" />
+                    <path d="M18 32C12 34 10 38.5 10 42C10 47 13 50 17 51" stroke="#E9B884" stroke-width="1.6"
+                      stroke-linecap="round" />
+                    <path d="M14 12C17 14 23 14 26 12" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                    <path d="M14 34C17 36 23 36 26 34" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                  </svg>
+                </span>
+              </span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Time</span>
+              <span class="detail-val">4:30 PM onwards</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Venue</span>
+              <span class="detail-val">Mechanical Block Quadrangle, RNSIT</span>
+            </div>
+          </div>
+
+          <div class="hero-cta-wrap">
+            <a href="#register" class="btn-register">Register to Participate</a>
+          </div>
         </div>
-        <div class="stat-card">
-          <div class="stat-num">6</div>
-          <div class="stat-label">Committees Gavelled</div>
+
+        <div class="hero-visual">
+          <div class="vendor-img-frame">
+            <img src="assets/hero-vendor.jpg"
+              alt="Traditional Bengaluru groundnut vendor with brass scale, mounds of peanuts, and eco-friendly newspaper carry bag"
+              class="vendor-img" loading="eager">
+            <!-- Cute Peanut Paperpin on Vendor Photo -->
+            <div class="peanut-component peanut-pin" style="--rot: 12deg;" role="button" tabindex="0"
+              aria-label="Interactive groundnut paperpin" title="Tap or hover me!">
+              <svg class="paperclip-svg" viewBox="0 0 24 38" fill="none" xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true">
+                <path
+                  d="M7 11V6C7 3.2 9.2 1 12 1C14.8 1 17 3.2 17 6V26C17 30.4 13.4 34 9 34C4.6 34 1 30.4 1 26V9C1 6.2 3.2 4 6 4C8.8 4 11 6.2 11 9V24"
+                  stroke="#7A4B27" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <svg class="peanut-svg" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true">
+                <path
+                  d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z"
+                  fill="#C98A53" stroke="#5E3516" stroke-width="2" stroke-linejoin="round" />
+                <path d="M18 6C13 6.5 10 10.5 10 15C10 19 12 21.5 14 24" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M18 32C12 34 10 38.5 10 42C10 47 13 50 17 51" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M14 12C17 14 23 14 26 12" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 18C16 20 24 20 27 18" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 25C17 26 23 26 25 25" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M14 34C17 36 23 36 26 34" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 41C16 43 24 43 27 41" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 47C18 48 22 48 25 47" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <circle cx="17" cy="18" r="1.5" fill="#5E3516" />
+                <circle cx="23" cy="40" r="1.5" fill="#5E3516" />
+              </svg>
+            </div>
+          </div>
         </div>
-        <div class="stat-card">
-          <div class="stat-num">200+</div>
-          <div class="stat-label">Delegates Convened</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num">&#8377;1L+</div>
-          <div class="stat-label">Honors & Accolades</div>
-        </div>
-      </section>
-
-      <!-- Editorial Quote Box -->
-      <section class="reflection-box">
-        <div class="quote-icon">&ldquo;</div>
-        <p class="reflection-quote">
-          Diplomacy does not end when the final draft resolution passes. It endures in the convictions shaped, the global perspectives expanded, and the lifelong connections forged across these conference halls. We carry this flame forward until our gavels strike once more.
-        </p>
-        <div class="reflection-author">The Secretariat & Organizing Committee</div>
-        <div class="reflection-sub">MUNSoc &bull; RNS Institute of Technology</div>
-      </section>
-
-
-
-    </main>
-
-    <!-- Footer Bar -->
-    <footer class="footer-bar">
-      <div>
-        &copy; 2026 RNSMUNSOC &bull; RNS Institute of Technology, Bengaluru.
       </div>
-      <div class="footer-links">
-        <a href="https://www.instagram.com/rnsmun/" target="_blank" rel="noopener noreferrer">Instagram</a>
-        <span>&bull;</span>
-        <a href="mailto:mun@rnsit.ac.in">mun@rnsit.ac.in</a>
-        <span>&bull;</span>
-        <span>Next Edition: 2027</span>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- 2. THE INITIATIVE (WITH SUBTLE INTEGRATED BACKGROUND ILLUSTRATION) -->
+    <!-- ================================================================= -->
+    <section class="section-initiative" id="initiative">
+      <!-- Faint integrated background illustration of Bull Temple / Nandi -->
+      <div class="initiative-bg-illustration" aria-hidden="true"></div>
+
+      <div class="container initiative-inner">
+        <div class="initiative-text-block">
+          <div class="initiative-heading-wrap">
+            <h2 class="section-heading">The Initiative</h2>
+            <!-- Cute Peanut near Initiative -->
+            <div class="peanut-component peanut-badge" style="--rot: 14deg;" role="button" tabindex="0"
+              aria-label="Cute interactive groundnut near initiative" title="Tap or hover me!">
+              <svg class="peanut-svg" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true">
+                <path
+                  d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z"
+                  fill="#C98A53" stroke="#5E3516" stroke-width="2" stroke-linejoin="round" />
+                <path d="M18 6C13 6.5 10 10.5 10 15C10 19 12 21.5 14 24" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M18 32C12 34 10 38.5 10 42C10 47 13 50 17 51" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M14 12C17 14 23 14 26 12" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 18C16 20 24 20 27 18" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 25C17 26 23 26 25 25" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M14 34C17 36 23 36 26 34" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 41C16 43 24 43 27 41" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 47C18 48 22 48 25 47" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+          <p class="initiative-lead">
+            Kadalekayi Parishe is Bengaluru's annual groundnut fair in Basavanagudi. To reduce single-use plastic at the
+            fair, RNSIT students will turn old newspapers into eco-friendly carry bags and distribute them directly to
+            street vendors.
+          </p>
+          <p class="initiative-body">
+            For nearly five centuries, farmers have gathered around Basavanagudi's historic Bull Temple to celebrate
+            their first groundnut harvest. By replacing disposable polythene packets with handmade paper carry bags, our
+            campus community helps keep Bengaluru's oldest fair true to the earth.
+          </p>
+          <p class="sdg-line">
+            Aligned with UN Sustainable Development Goals 11 (Sustainable Cities), 12 (Responsible Consumption) and 17
+            (Partnerships).
+          </p>
+        </div>
       </div>
-    </footer>
+    </section>
 
-  </div>
+    <!-- ================================================================= -->
+    <!-- 3. THE ACTIVITY (ONE CONTINUOUS ILLUSTRATED COMPOSITION) -->
+    <!-- ================================================================= -->
+    <section class="section-activity" id="activity">
+      <div class="container">
+        <div class="activity-header">
+          <div class="activity-heading-wrap">
+            <h2 class="section-heading">The Activity</h2>
+            <!-- Cute Peanut near Activity -->
+            <div class="peanut-component peanut-badge" style="--rot: -10deg;" role="button" tabindex="0"
+              aria-label="Cute interactive groundnut near activity" title="Tap or hover me!">
+              <svg class="peanut-svg" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true">
+                <path
+                  d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z"
+                  fill="#C98A53" stroke="#5E3516" stroke-width="2" stroke-linejoin="round" />
+                <path d="M18 6C13 6.5 10 10.5 10 15C10 19 12 21.5 14 24" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M18 32C12 34 10 38.5 10 42C10 47 13 50 17 51" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M14 12C17 14 23 14 26 12" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 18C16 20 24 20 27 18" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 25C17 26 23 26 25 25" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M14 34C17 36 23 36 26 34" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 41C16 43 24 43 27 41" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 47C18 48 22 48 25 47" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+          <div class="activity-flow-strip" aria-label="4-Step Flow: Register, Fold, Stamp, Submit">
+            <span class="flow-step-chip"><span class="flow-step-num">1</span> Register</span>
+            <span class="flow-step-arrow" aria-hidden="true">→</span>
+            <span class="flow-step-chip"><span class="flow-step-num">2</span> Fold</span>
+            <span class="flow-step-arrow" aria-hidden="true">→</span>
+            <span class="flow-step-chip"><span class="flow-step-num">3</span> Stamp</span>
+            <span class="flow-step-arrow" aria-hidden="true">→</span>
+            <span class="flow-step-chip"><span class="flow-step-num">4</span> Submit</span>
+          </div>
+        </div>
 
-  <div class="toast-notice" id="toast"></div>
+        <!-- Single continuous illustrated composition -->
+        <div class="activity-visual">
+          <img src="assets/paper-folding-story-v2.jpg"
+            alt="Continuous 2D hand-drawn sequence: student hands folding and tucking newspapers into sturdy paper bags, stamping Parishe, and filling with groundnuts"
+            class="folding-sequence-img" loading="lazy">
+        </div>
 
-  <script>
-    // ── Particle & Star Ember Ambient Canvas ──────────────────────────
-    (function initAmbient() {
-      const canvas = document.getElementById('ambient-canvas');
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      let width = canvas.width = window.innerWidth;
-      let height = canvas.height = window.innerHeight;
+        <div class="activity-steps-row activity-steps-4">
+          <div class="step-item">
+            <span class="step-num">1</span>
+            <h3 class="step-title">Register</h3>
+            <p class="step-desc">Sign up online or on-spot with your RNSIT USN.</p>
+          </div>
+          <div class="step-divider" aria-hidden="true">→</div>
+          <div class="step-item">
+            <span class="step-num">2</span>
+            <h3 class="step-title">Collect &amp; Fold</h3>
+            <p class="step-desc">Pick up library newspapers &amp; follow the 8-step DIY guide.</p>
+          </div>
+          <div class="step-divider" aria-hidden="true">→</div>
+          <div class="step-item">
+            <span class="step-num">3</span>
+            <h3 class="step-title">Verify &amp; Stamp</h3>
+            <p class="step-desc">Present <strong>3+ sturdy bags</strong> at the desk to stamp.</p>
+          </div>
+          <div class="step-divider" aria-hidden="true">→</div>
+          <div class="step-item">
+            <span class="step-num">4</span>
+            <h3 class="step-title">Snap &amp; Submit</h3>
+            <p class="step-desc">Upload Photo Stand geotag photo (same USN).</p>
+          </div>
+        </div>
 
-      window.addEventListener('resize', () => {
-        width = canvas.width = window.innerWidth;
-        height = canvas.height = window.innerHeight;
-      }, { passive: true });
+        <!-- Compact Recognition & Guidelines Stack -->
+        <div class="recognition-grid">
+          <!-- Tier 1: Certificate & AICTE Activity Points -->
+          <div class="certificate-minimalist">
+            <div class="cert-content">
+              <div class="cert-header-line">
+                <svg class="cert-seal-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="6" />
+                  <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+                </svg>
+                <span class="cert-eyebrow">CERTIFICATE &amp; AICTE POINTS (3+ BAGS)</span>
+              </div>
+              <p class="cert-body">
+                Craft <strong>3+ sturdy bags</strong> &amp; complete verification for an official
+                <strong>RNSIT MUNSoc Certificate</strong> &amp; <strong>AICTE Activity Points</strong>.
+              </p>
+              <div class="cert-action-row">
+                <button type="button" class="btn-guidelines-peanut btn-aicte-peanut" id="btn-open-aicte"
+                  aria-haspopup="dialog" aria-controls="aicte-overlay">
+                  <span class="peanut-component peanut-trigger-icon" aria-hidden="true">
+                    <svg class="peanut-svg" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z" fill="#C98A53" stroke="#5E3516" stroke-width="2.2" stroke-linejoin="round" />
+                      <path d="M18 6C13 6.5 10 10.5 10 15C10 19 12 21.5 14 24" stroke="#E9B884" stroke-width="1.6" stroke-linecap="round" />
+                      <path d="M18 32C12 34 10 38.5 10 42C10 47 13 50 17 51" stroke="#E9B884" stroke-width="1.6" stroke-linecap="round" />
+                      <path d="M14 12C17 14 23 14 26 12" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                      <path d="M14 34C17 36 23 36 26 34" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span class="btn-guidelines-label">What Are AICTE Activity Points?</span>
+                </button>
+              </div>
+            </div>
+          </div>
 
-      const particles = [];
-      const PARTICLE_COUNT = Math.min(65, Math.floor((width * height) / 18000));
+          <!-- Tier 2: 20+ Bags Sustainability Champion Highlight -->
+          <div class="champion-highlight" aria-label="20+ Paper Bags Sustainability Champion Goody">
+            <div class="champion-title-row">
+              <span class="champion-count-stamp">20+ BAGS</span>
+              <span class="champion-eyebrow">SUSTAINABILITY CHAMPION GOODY</span>
+            </div>
+            <p class="champion-body">
+              Fold <strong>20+ bags individually</strong> (desk-verified, no USN pooling) to unlock an exclusive
+              <strong>Sustainability Champion Goody</strong> &amp; verified credential distinction.
+            </p>
+          </div>
+        </div>
 
-      for (let i = 0; i < PARTICLE_COUNT; i++) {
-        particles.push({
-          x: Math.random() * width,
-          y: Math.random() * height,
-          radius: Math.random() * 1.8 + 0.4,
-          speedY: -(Math.random() * 0.45 + 0.15),
-          speedX: (Math.random() - 0.5) * 0.25,
-          alpha: Math.random() * 0.7 + 0.2,
-          pulseSpeed: Math.random() * 0.02 + 0.008,
-          hue: Math.random() > 0.4 ? 'golden' : 'crimson'
-        });
-      }
+        <!-- Compact Mobile-First Rules & Eligibility Digest -->
+        <div class="rules-digest" aria-label="Event Rules and Eligibility Guidelines">
+          <div class="rules-digest-header">
+            <span class="rules-eyebrow">QUICK GUIDELINES</span>
+            <span class="rules-dates-note">Dec 2–4 (Wed–Fri) • Mech Quadrangle</span>
+          </div>
+          <ul class="rules-list">
+            <li><strong>3+ Bags Min:</strong> Sturdy bags only (more encouraged).</li>
+            <li><strong>Same USN:</strong> Must match across registration &amp; upload.</li>
+            <li><strong>Zero Reuse:</strong> Desk-stamped; sharing bags disqualifies.</li>
+            <li><strong>Photo Stand:</strong> Clear geotag photo with 3+ stamped bags.</li>
+          </ul>
+          <div class="rules-footer-action">
+            <button type="button" class="btn-guidelines-peanut" id="btn-open-guidelines" aria-haspopup="dialog" aria-controls="guidelines-overlay">
+              <span class="peanut-component peanut-trigger-icon" aria-hidden="true">
+                <svg class="peanut-svg" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z" fill="#C98A53" stroke="#5E3516" stroke-width="2.2" stroke-linejoin="round" />
+                  <path d="M18 6C13 6.5 10 10.5 10 15C10 19 12 21.5 14 24" stroke="#E9B884" stroke-width="1.6" stroke-linecap="round" />
+                  <path d="M18 32C12 34 10 38.5 10 42C10 47 13 50 17 51" stroke="#E9B884" stroke-width="1.6" stroke-linecap="round" />
+                  <path d="M14 12C17 14 23 14 26 12" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                  <path d="M14 34C17 36 23 36 26 34" stroke="#874D25" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span class="btn-guidelines-label">View Full Guidelines</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
 
-      function draw() {
-        ctx.clearRect(0, 0, width, height);
+    <!-- ================================================================= -->
+    <!-- 4. REGISTRATION (HANDCRAFTED NEWSPAPER BAG FORM) -->
+    <!-- ================================================================= -->
+    <section class="section-register" id="register">
+      <div class="container register-inner">
+        <div class="register-header">
+          <h2 class="section-heading">Register to Participate</h2>
+          <p class="register-sub">
+            Secure your spot for <strong>Dec 2–4, 2026 (Wed–Fri)</strong> at the Mechanical Block Quadrangle.
+            Old newspapers will be provided at the venue—just fold your bags, stamp, and submit.
+          </p>
+        </div>
 
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
-          p.y += p.speedY;
-          p.x += p.speedX;
-          p.alpha += Math.sin(Date.now() * p.pulseSpeed) * 0.008;
+        <div class="registration-form-card newspaper-bag-card">
+          <!-- Roasted Groundnuts Mound overflowing out of the open bag top -->
+          <div class="newspaper-bag-peanuts-crown" aria-hidden="true">
+            <img src="assets/peanuts-top-transparent.png" alt="" class="peanuts-crown-img">
+          </div>
 
-          if (p.y < -10) {
-            p.y = height + 10;
-            p.x = Math.random() * width;
-          }
-          if (p.x < -10) p.x = width + 10;
-          if (p.x > width + 10) p.x = -10;
+          <!-- Handcrafted Newspaper Bag Top Fold / Collar -->
+          <div class="newspaper-bag-top-cuff">
+            <div class="bag-crease-label">
+              <span class="bag-newspaper-tag">ದಿನಪತ್ರಿಕೆ • ಪುರವಣಿ</span>
+              <span class="bag-divider-bullet">•</span>
+              <span class="bag-event-tag">ಕಡಲೆಕಾಯಿ ಪರಿಷೆ ೨೦೨೬</span>
+            </div>
+            <!-- Interactive Vibrating Peanut Paperpin pinned right onto the newspaper bag cuff -->
+            <div class="peanut-component peanut-pin bag-peanut-pin" style="--rot: 5deg;" role="button" tabindex="0"
+              aria-label="Cute groundnut paperpin pinned to newspaper bag" title="Tap or shake me!">
+              <svg class="paperclip-svg" viewBox="0 0 24 40" fill="none" xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true">
+                <path
+                  d="M8 10V28C8 32.4 11.6 36 16 36C20.4 36 24 32.4 24 28V6C24 2.7 21.3 0 18 0C14.7 0 12 2.7 12 6V26C12 28.2 13.8 30 16 30C18.2 30 20 28.2 20 26V10"
+                  stroke="#5C4835" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <svg class="peanut-svg" viewBox="0 0 40 60" fill="none" xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true">
+                <path
+                  d="M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z"
+                  fill="#C98A53" stroke="#5E3516" stroke-width="2" stroke-linejoin="round" />
+                <path d="M18 6C13 6.5 10 10.5 10 15C10 19 12 21.5 14 24" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M18 32C12 34 10 38.5 10 42C10 47 13 50 17 51" stroke="#E9B884" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <path d="M14 12C17 14 23 14 26 12" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 18C16 20 24 20 27 18" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 25C17 26 23 26 25 25" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M14 34C17 36 23 36 26 34" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M13 41C16 43 24 43 27 41" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M15 47C18 48 22 48 25 47" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
 
-          const clampedAlpha = Math.max(0.08, Math.min(0.85, p.alpha));
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-          
-          if (p.hue === 'golden') {
-            ctx.fillStyle = `rgba(226, 183, 85, ${clampedAlpha})`;
-            ctx.shadowColor = 'rgba(226, 183, 85, 0.4)';
-          } else {
-            ctx.fillStyle = `rgba(180, 24, 70, ${clampedAlpha * 0.7})`;
-            ctx.shadowColor = 'rgba(108, 13, 44, 0.4)';
-          }
-          ctx.shadowBlur = 6;
-          ctx.fill();
-        }
+          <!-- Bold Green Letterpress Parishe Stamp Impression on Bag -->
+          <div class="bag-stamp-banner" aria-hidden="true">
+            <span class="stamp-kannada">ಪರಿಷೆ</span>
+            <span class="stamp-sub">RNSIT MUNSoc • 2026</span>
+          </div>
 
-        requestAnimationFrame(draw);
-      }
-      requestAnimationFrame(draw);
-    })();
-  </script>
+          <div class="form-status-alert" id="reg-alert" role="alert" hidden></div>
+
+          <form id="form-registration" class="event-form" novalidate>
+            <div class="form-grid">
+
+              <div class="form-field form-field-name">
+                <label for="reg-name" class="field-label">Full Name <span class="required">*</span></label>
+                <input type="text" id="reg-name" name="fullName" class="field-input" placeholder="e.g. Shriyanshu Kapsime"
+                  required autocomplete="name">
+                <span class="field-error" id="err-reg-name"></span>
+              </div>
+
+              <div class="form-field form-field-usn">
+                <label for="reg-usn" class="field-label">USN <span class="required">*</span></label>
+                <input type="text" id="reg-usn" name="usn" class="field-input text-upper" placeholder="e.g. 1IB25CS205"
+                  required maxlength="10" autocomplete="off">
+                <span class="field-error" id="err-reg-usn"></span>
+              </div>
+
+              <div class="form-field form-field-dept">
+                <label for="reg-dept" class="field-label">Branch <span class="required">*</span></label>
+                <select id="reg-dept" name="department" class="field-select" required>
+                  <option value="">Select Branch</option>
+                  <optgroup label="B.E. Engineering">
+                    <option value="CSE">CSE</option>
+                    <option value="ISE">ISE</option>
+                    <option value="CSE (AI & ML)">CSE (AI &amp; ML)</option>
+                    <option value="CSE (DS)">CSE (DS)</option>
+                    <option value="CSE (Cyber Security)">CSE (Cyber Security)</option>
+                    <option value="AI&DS">AI&amp;DS</option>
+                    <option value="CSBS">CSBS</option>
+                    <option value="ECE">ECE</option>
+                    <option value="EEE">EEE</option>
+                    <option value="VLSI - Design and Technology">VLSI - Design and Technology</option>
+                    <option value="MECH">MECH</option>
+                    <option value="CIVIL">CIVIL</option>
+                  </optgroup>
+                  <optgroup label="Postgraduate">
+                    <option value="MBA">MBA</option>
+                    <option value="MCA">MCA</option>
+                  </optgroup>
+                </select>
+                <span class="field-error" id="err-reg-dept"></span>
+              </div>
+
+              <div class="form-field form-field-sem">
+                <label for="reg-sem" class="field-label">Semester <span class="required">*</span></label>
+                <select id="reg-sem" name="semester" class="field-select" required>
+                  <option value="">Select Sem</option>
+                  <option value="1">1</option>
+                  <option value="3">3</option>
+                  <option value="5">5</option>
+                  <option value="7">7</option>
+                </select>
+                <span class="field-error" id="err-reg-sem"></span>
+              </div>
+
+              <div class="form-field form-field-email">
+                <label for="reg-email" class="field-label">Email Address <span class="required">*</span></label>
+                <input type="email" id="reg-email" name="email" class="field-input"
+                  placeholder="e.g. shriyanshu.25cs@rnsit.ac.in" required autocomplete="email">
+                <span class="field-error" id="err-reg-email"></span>
+              </div>
+
+              <div class="form-field form-field-phone">
+                <label for="reg-phone" class="field-label">Phone Number <span class="required">*</span></label>
+                <input type="tel" id="reg-phone" name="phone" class="field-input" placeholder="e.g. 9876543210" required
+                  maxlength="10" autocomplete="tel">
+                <span class="field-error" id="err-reg-phone"></span>
+              </div>
+
+            </div>
+
+            <div class="form-submit-row">
+              <button type="submit" class="btn-submit" id="btn-submit-reg">
+                <span class="btn-spinner" aria-hidden="true" hidden></span>
+                <span class="btn-label">Confirm Registration</span>
+              </button>
+            </div>
+          </form>
+
+          <!-- Success State -->
+          <div class="form-success-box" id="reg-success-view" hidden>
+            <div class="success-icon" aria-hidden="true">✓</div>
+            <h3 class="success-title">Registration Confirmed!</h3>
+            <p class="success-lead">
+              Thank you, <strong id="success-reg-name"></strong> (<span id="success-reg-usn"></span>). You are
+              registered for <strong>Dec 2–4, 2026</strong>.
+            </p>
+            <p class="success-detail">
+              Drop by the Mechanical Block Quadrangle (4:30 PM onwards). Make <strong>3+ stamped bags</strong> and
+              upload your Photo Stand geotag photo using this exact USN to earn your <strong>RNSIT MUNSoc Certificate</strong>
+              &amp; <strong>AICTE Activity Points</strong>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- FULL GUIDELINES POPUP MODAL (CRACKED-OPEN PEANUT TO CLOSE)        -->
+    <!-- ================================================================= -->
+    <section class="guidelines-modal-backdrop" id="guidelines-overlay" role="dialog" aria-modal="true"
+      aria-labelledby="guidelines-modal-title" hidden>
+      <div class="guidelines-modal-box">
+        <div class="guidelines-modal-header">
+          <div>
+            <span class="rules-eyebrow">OFFICIAL RULEBOOK</span>
+            <h3 class="guidelines-modal-title" id="guidelines-modal-title">Event Guidelines &amp; Rules</h3>
+          </div>
+          <button type="button" class="btn-open-peanut-close" id="btn-close-guidelines"
+            aria-label="Close guidelines (tap open peanut)" title="Tap open peanut to close">
+            <!-- Upright Vertical Opened Peanut: Left half empty, right half with 2 peanuts -->
+            <svg class="open-peanut-svg" viewBox="0 0 60 66" fill="none" xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true">
+              <!-- Left vertical half-shell (empty, tilted open) -->
+              <g transform="rotate(-14 28 58)">
+                <path
+                  d="M28 6C18.5 6 11.5 12.5 11.5 20.5C11.5 26 14.5 29.5 17.5 33C14.5 36.5 11.5 40 11.5 46C11.5 54.5 18.5 61 28 61C25 51 25 16 28 6Z"
+                  fill="#C98A53" stroke="#5E3516" stroke-width="2.1" stroke-linejoin="round" />
+                <path
+                  d="M27 10C21 11 16.5 15 16.5 20.5C16.5 25 19 28 21.5 33C19 38 16.5 41 16.5 46C16.5 51.5 21 56 27 57C24.5 48 24.5 19 27 10Z"
+                  fill="#F3DFC1" stroke="#874D25" stroke-width="1.2" stroke-linejoin="round" />
+                <path d="M14 18C13.5 21 13.5 24 14 27" stroke="#E9B884" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M14 42C13.5 46 13.5 50 14.5 53" stroke="#E9B884" stroke-width="1.3" stroke-linecap="round" />
+              </g>
+              <!-- Right vertical half-shell (upright with 2 peanuts) -->
+              <path
+                d="M32 6C41.5 6 48.5 12.5 48.5 20.5C48.5 26 45.5 29.5 42.5 33C45.5 36.5 48.5 40 48.5 46C48.5 54.5 41.5 61 32 61C30 51 30 16 32 6Z"
+                fill="#C98A53" stroke="#5E3516" stroke-width="2.1" stroke-linejoin="round" />
+              <path
+                d="M33 10C39 11 43.5 15 43.5 20.5C43.5 25 41 28 38.5 33C41 38 43.5 41 43.5 46C43.5 51.5 39 56 33 57C31.5 48 31.5 19 33 10Z"
+                fill="#EAD0AA" />
+              <!-- 2 Roasted Peanuts stacked inside vertical shell -->
+              <ellipse cx="36.5" cy="20" rx="6" ry="8.2" fill="#A95830" stroke="#5E3516" stroke-width="1.7" />
+              <ellipse cx="36.5" cy="45.5" rx="6.2" ry="8.5" fill="#B8663B" stroke="#5E3516" stroke-width="1.7" />
+              <path d="M34.5 15.5C34 18 34 21.5 34.5 24" stroke="#E7AC7F" stroke-width="1.2" stroke-linecap="round" />
+              <path d="M34.5 41C34 43.5 34 47 34.5 49.5" stroke="#E7AC7F" stroke-width="1.2" stroke-linecap="round" />
+              <!-- Outer shell ridges -->
+              <path d="M45 17C46 20 46 23 45 26" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+              <path d="M45 41C46 45 46 49 45 52" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+            </svg>
+            <span class="open-peanut-hint">Tap to close</span>
+          </button>
+        </div>
+
+        <div class="guidelines-modal-body">
+          <div class="guide-section">
+            <h4 class="guide-section-title">1. How It Works (4-Step Flow)</h4>
+            <ol class="guide-steps-list">
+              <li>
+                <strong>Register Online or On-Spot:</strong> Complete registration with your valid RNSIT USN and
+                institutional details before or upon arriving.
+              </li>
+              <li>
+                <strong>Collect Newspapers &amp; Fold:</strong> Pick up RNSIT Library newspapers at the Mechanical Block
+                Quadrangle and follow the displayed 8-step DIY guide.
+              </li>
+              <li>
+                <strong>Verify &amp; Stamp Your Bags:</strong> Present at least <strong>3 completed bags</strong> at the
+                verification desk for inspection and stamping.
+              </li>
+              <li>
+                <strong>Snap &amp; Submit:</strong> Take a clear geotag photo holding your stamped bags at the Photo
+                Stand and upload it via the Submission Form (<strong>same USN</strong>) to log attendance and generate
+                your certificate.
+              </li>
+            </ol>
+          </div>
+
+          <div class="guide-section">
+            <h4 class="guide-section-title">2. Event Rules &amp; Eligibility</h4>
+            <ul class="guide-rules-list">
+              <li>
+                <strong>Venue &amp; Dates:</strong> Dec 2, 3 &amp; 4 (Wed, Thu, Fri) • 4:30 PM onwards | Mechanical
+                Block Quadrangle, RNSIT.
+              </li>
+              <li>
+                <strong>Minimum Criteria (3+ Bags):</strong> Craft at least <strong>3 sturdy paper bags</strong> to
+                qualify for a Participation Certificate and <strong>AICTE Activity Points</strong> (no upper limit; more
+                encouraged).
+              </li>
+              <li>
+                <strong>20+ Bags — Sustainability Champion:</strong> Fold <strong>20+ bags individually</strong> and
+                verify them at the desk to unlock an exclusive <strong>Sustainability Champion Goody</strong> + special
+                distinction on your digital credential. <em>Group pooling across multiple USNs is not permitted.</em>
+              </li>
+              <li>
+                <strong>USN Consistency:</strong> Enter the exact same USN in both Registration and Submission forms.
+                Mismatched or incomplete USNs will not be validated.
+              </li>
+              <li>
+                <strong>Anti-Reuse Policy:</strong> Every verified bag is stamped/marked at the desk. Sharing bags
+                between participants or submitting unstamped/reused bags results in immediate disqualification from
+                certificates &amp; AICTE points.
+              </li>
+              <li>
+                <strong>Photo Stand Geotag:</strong> Submission geotag photos must be taken at the official venue Photo
+                Stand with you and all <strong>3+ stamped bags</strong> clearly visible.
+              </li>
+              <li>
+                <strong>Purpose:</strong> All verified bags will be distributed directly to street vendors at
+                <strong>Basavanagudi Kadalekayi Parishe 2026</strong> to replace single-use plastics.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- WHAT ARE AICTE ACTIVITY POINTS MODAL (CRACKED-OPEN PEANUT)        -->
+    <!-- ================================================================= -->
+    <section class="guidelines-modal-backdrop" id="aicte-overlay" role="dialog" aria-modal="true"
+      aria-labelledby="aicte-modal-title" hidden>
+      <div class="guidelines-modal-box">
+        <div class="guidelines-modal-header">
+          <div>
+            <span class="rules-eyebrow">VTU CURRICULUM GUIDE</span>
+            <h3 class="guidelines-modal-title" id="aicte-modal-title">What Are AICTE Activity Points?</h3>
+          </div>
+          <button type="button" class="btn-open-peanut-close" id="btn-close-aicte"
+            aria-label="Close AICTE guide (tap open peanut)" title="Tap open peanut to close">
+            <!-- Upright Vertical Opened Peanut: Left half empty, right half with 2 peanuts -->
+            <svg class="open-peanut-svg" viewBox="0 0 60 66" fill="none" xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true">
+              <g transform="rotate(-14 28 58)">
+                <path
+                  d="M28 6C18.5 6 11.5 12.5 11.5 20.5C11.5 26 14.5 29.5 17.5 33C14.5 36.5 11.5 40 11.5 46C11.5 54.5 18.5 61 28 61C25 51 25 16 28 6Z"
+                  fill="#C98A53" stroke="#5E3516" stroke-width="2.1" stroke-linejoin="round" />
+                <path
+                  d="M27 10C21 11 16.5 15 16.5 20.5C16.5 25 19 28 21.5 33C19 38 16.5 41 16.5 46C16.5 51.5 21 56 27 57C24.5 48 24.5 19 27 10Z"
+                  fill="#F3DFC1" stroke="#874D25" stroke-width="1.2" stroke-linejoin="round" />
+                <path d="M14 18C13.5 21 13.5 24 14 27" stroke="#E9B884" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M14 42C13.5 46 13.5 50 14.5 53" stroke="#E9B884" stroke-width="1.3" stroke-linecap="round" />
+              </g>
+              <path
+                d="M32 6C41.5 6 48.5 12.5 48.5 20.5C48.5 26 45.5 29.5 42.5 33C45.5 36.5 48.5 40 48.5 46C48.5 54.5 41.5 61 32 61C30 51 30 16 32 6Z"
+                fill="#C98A53" stroke="#5E3516" stroke-width="2.1" stroke-linejoin="round" />
+              <path
+                d="M33 10C39 11 43.5 15 43.5 20.5C43.5 25 41 28 38.5 33C41 38 43.5 41 43.5 46C43.5 51.5 39 56 33 57C31.5 48 31.5 19 33 10Z"
+                fill="#EAD0AA" />
+              <ellipse cx="36.5" cy="20" rx="6" ry="8.2" fill="#A95830" stroke="#5E3516" stroke-width="1.7" />
+              <ellipse cx="36.5" cy="45.5" rx="6.2" ry="8.5" fill="#B8663B" stroke="#5E3516" stroke-width="1.7" />
+              <path d="M34.5 15.5C34 18 34 21.5 34.5 24" stroke="#E7AC7F" stroke-width="1.2" stroke-linecap="round" />
+              <path d="M34.5 41C34 43.5 34 47 34.5 49.5" stroke="#E7AC7F" stroke-width="1.2" stroke-linecap="round" />
+              <path d="M45 17C46 20 46 23 45 26" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+              <path d="M45 41C46 45 46 49 45 52" stroke="#874D25" stroke-width="1.3" stroke-linecap="round" />
+            </svg>
+            <span class="open-peanut-hint">Tap to close</span>
+          </button>
+        </div>
+
+        <div class="guidelines-modal-body">
+          <div class="guide-section">
+            <p class="aicte-intro-text">
+              AICTE Activity Points are a mandatory non-credit part of the VTU engineering curriculum encouraging
+              community service, environmental action, and social development.
+            </p>
+            <div class="aicte-points-highlight">
+              <strong>No Points = No Degree:</strong> Regular B.E./B.Tech. students must earn
+              <strong>100 Activity Points</strong> (<strong>75 points</strong> for lateral-entry students) before the
+              8th-semester grade card is released.
+            </div>
+          </div>
+
+          <div class="guide-section">
+            <h4 class="guide-section-title">How Does This Initiative Contribute?</h4>
+            <ul class="guide-rules-list">
+              <li>
+                <strong>Activity 10 – Waste Management:</strong> Promoting waste reduction by replacing single-use
+                plastic bags with handmade newspaper alternatives.
+              </li>
+              <li>
+                <strong>Activity 15 – National Initiatives:</strong> Supporting the Swachh Bharat Mission and the
+                movement against single-use plastics.
+              </li>
+            </ul>
+          </div>
+
+          <div class="guide-section">
+            <h4 class="guide-section-title">What You Receive</h4>
+            <ul class="guide-rules-list">
+              <li>An official <strong>RNSIT MUNSoc Participation Certificate</strong>.</li>
+              <li>
+                <strong>Documentary proof</strong> (certificate &amp; Photo Booth verification) for departmental AICTE
+                Activity Point evaluation.
+              </li>
+              <li>Real environmental impact at Bengaluru's Kadalekayi Parishe.</li>
+            </ul>
+            <p class="aicte-footnote">
+              Note: Final AICTE Activity Point allocation is subject to your department's verification and approval.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- PHOTO BOOTH STANDALONE VERIFICATION (ACCESSED VIA EVENT QR CODE) -->
+    <!-- Hidden from main navigation; opens automatically if ?action=submit -->
+    <!-- ================================================================= -->
+    <section class="booth-modal-backdrop" id="booth-overlay" hidden>
+      <div class="booth-modal-box">
+        <div class="booth-modal-header">
+          <div>
+            <span class="booth-tag">EVENT PHOTO BOOTH</span>
+            <h3 class="booth-title">Submit Your Bags</h3>
+          </div>
+          <button type="button" class="btn-close-booth" id="btn-close-booth" aria-label="Close photo booth">✕</button>
+        </div>
+
+        <div class="form-status-alert" id="booth-alert" role="alert" hidden></div>
+
+        <form id="form-booth" class="event-form" novalidate>
+          <div class="form-field">
+            <label for="booth-usn" class="field-label">Registered USN <span class="required">*</span></label>
+            <input type="text" id="booth-usn" name="usn" class="field-input text-upper" placeholder="Exact same USN as registration"
+              required maxlength="10">
+            <span class="field-error" id="err-booth-usn"></span>
+          </div>
+
+          <div class="form-field">
+            <label for="booth-name" class="field-label">Full Name <span class="required">*</span></label>
+            <input type="text" id="booth-name" name="fullName" class="field-input" placeholder="e.g. Shriyanshu Kapsime"
+              required>
+            <span class="field-error" id="err-booth-name"></span>
+          </div>
+
+          <div class="form-field">
+            <label for="booth-bag-count" class="field-label">Stamped Bags Made (Min 3) <span
+                class="required">*</span></label>
+            <input type="number" id="booth-bag-count" name="bagCount" class="field-input" value="3" min="3" max="50"
+              required>
+            <span class="field-error" id="err-booth-bag-count"></span>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label">Photo Stand Geotag Photo (3+ Stamped Bags) <span class="required">*</span></label>
+            <div class="photo-dropzone" id="booth-dropzone">
+              <input type="file" id="booth-photo-input" name="photo" class="photo-hidden-input" accept="image/*"
+                capture="environment" required>
+              <div class="dropzone-empty" id="dropzone-empty">
+                <span class="dropzone-icon">📷</span>
+                <p>Tap to take photo or choose file</p>
+              </div>
+              <div class="dropzone-filled" id="dropzone-preview" hidden>
+                <img id="booth-preview-img" src="" alt="Submission photo preview" class="booth-preview-thumb">
+                <span id="booth-filename">photo.jpg</span>
+              </div>
+            </div>
+            <span class="field-error" id="err-booth-photo"></span>
+          </div>
+
+          <button type="submit" class="btn-submit btn-block" id="btn-submit-booth">
+            <span class="btn-spinner" aria-hidden="true" hidden></span>
+            <span class="btn-label">Submit for Verification</span>
+          </button>
+        </form>
+
+        <div class="form-success-box" id="booth-success-view" hidden>
+          <div class="success-icon" aria-hidden="true">✓</div>
+          <h3>Bags Verified &amp; Recorded</h3>
+          <p>Thank you! Your bags have been logged and your participation is complete.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =================================================================== -->
+  <!-- 5. COMPACT FOOTER -->
+  <!-- =================================================================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand-wrap">
+        <span class="footer-brand-name">RNSIT MUNSoc</span>
+        <p class="footer-event-note">Plastic-Free Kadalekayi Parishe 2026 • Bengaluru</p>
+      </div>
+
+      <div class="footer-details-wrap">
+        <p class="footer-detail-line">Dec 2–4, 2026 (Wed–Fri) • 4:30 PM onwards</p>
+        <p class="footer-detail-line">Mechanical Block Quadrangle, RNSIT</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
 </body>
+
 </html>
