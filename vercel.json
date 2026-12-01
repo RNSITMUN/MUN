@@ -4,17 +4,17 @@
   "redirects": [
     {
       "source": "/",
-      "destination": "https://mun-gold.vercel.app/",
+      "destination": "https://mun.rnsit.ac.in/",
       "permanent": false
     },
     {
       "source": "/:path*.html",
-      "destination": "https://mun-gold.vercel.app/:path*",
+      "destination": "https://mun.rnsit.ac.in/:path*",
       "permanent": false
     },
     {
       "source": "/:path*",
-      "destination": "https://mun-gold.vercel.app/:path*",
+      "destination": "https://mun.rnsit.ac.in/:path*",
       "permanent": false
     }
   ],
