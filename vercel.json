@@ -3,17 +3,13 @@
   "trailingSlash": false,
   "redirects": [
     {
-      "source": "/",
-      "destination": "https://mun.rnsit.ac.in/",
-      "permanent": false
-    },
-    {
-      "source": "/:path*.html",
-      "destination": "https://mun.rnsit.ac.in/:path*",
-      "permanent": false
-    },
-    {
       "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "mun-gold\\.vercel\\.app"
+        }
+      ],
       "destination": "https://mun.rnsit.ac.in/:path*",
       "permanent": false
     }
