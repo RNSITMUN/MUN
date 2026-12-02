@@ -37,6 +37,7 @@
       </a>
       <nav class="site-nav">
         <a href="#initiative" class="nav-link">The Initiative</a>
+        <a href="#schedule" class="nav-link">Schedule</a>
         <button type="button" class="nav-link nav-link-btn" id="btn-nav-submit-bags">Submit Bags</button>
         <a href="#register" class="nav-link nav-link-cta">Register</a>
       </nav>
@@ -385,6 +386,61 @@
             </button>
           </div>
         </div>
+
+        <!-- Compact Branch-Wise Event Schedule -->
+        <div class="schedule-digest" id="schedule" aria-label="Branch-wise schedule for event slots">
+          <div class="schedule-digest-header">
+            <span class="rules-eyebrow">BRANCH-WISE SCHEDULE</span>
+            <span class="rules-dates-note">4:30 PM onwards • Mechanical Block Quadrangle</span>
+          </div>
+          <div class="schedule-table-wrap">
+            <table class="schedule-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="schedule-col-date">DATE</th>
+                  <th scope="col" class="schedule-col-slots">SLOTS FOR BRANCHES</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row" class="schedule-date-cell">Wednesday, Dec 2nd</th>
+                  <td class="schedule-branches-cell">
+                    <div class="branch-chip-list">
+                      <span class="branch-chip">CSE (AIML)</span>
+                      <span class="branch-chip">CSE (DS)</span>
+                      <span class="branch-chip">CSE (CY)</span>
+                      <span class="branch-chip">AI&amp;DS</span>
+                      <span class="branch-chip">MBA</span>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" class="schedule-date-cell">Thursday, Dec 3rd</th>
+                  <td class="schedule-branches-cell">
+                    <div class="branch-chip-list">
+                      <span class="branch-chip">CSE</span>
+                      <span class="branch-chip">Civil</span>
+                      <span class="branch-chip">MCA</span>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" class="schedule-date-cell">Friday, Dec 4th</th>
+                  <td class="schedule-branches-cell">
+                    <div class="branch-chip-list">
+                      <span class="branch-chip">ISE</span>
+                      <span class="branch-chip">CS BS</span>
+                      <span class="branch-chip">ECE</span>
+                      <span class="branch-chip">VLSI</span>
+                      <span class="branch-chip">Mech</span>
+                      <span class="branch-chip">EEE</span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -540,10 +596,15 @@
             <h3 class="success-title">Registration Confirmed!</h3>
             <p class="success-lead">
               Thank you, <strong id="success-reg-name"></strong> (<span id="success-reg-usn"></span>). You are
-              registered for <strong>Dec 2–4, 2026</strong>.
+              registered for <strong>Plastic-Free Kadalekayi Parishe 2026</strong>.
             </p>
+            <div class="success-slot-box" aria-label="Your scheduled branch slot">
+              <span class="success-slot-eyebrow">YOUR SCHEDULED DAY • <span id="success-reg-branch"></span></span>
+              <strong class="success-slot-day" id="success-reg-day">Dec 2–4, 2026</strong>
+              <span class="success-slot-meta">4:30 PM onwards • Mechanical Block Quadrangle</span>
+            </div>
             <p class="success-detail">
-              Drop by the Mechanical Block Quadrangle (4:30 PM onwards). Make <strong>3+ stamped bags</strong> and
+              Drop by on your assigned slot date. Make <strong>3+ stamped bags</strong> and
               upload your Photo Stand geotag photo using this exact USN to earn your <strong>RNSIT MUNSoc
                 Certificate</strong>
               &amp; <strong>AICTE Activity Points</strong>.

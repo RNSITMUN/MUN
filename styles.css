@@ -1431,6 +1431,160 @@ a {
   }
 }
 
+/* --- COMPACT BRANCH-WISE SCHEDULE TABLE --- */
+.schedule-digest {
+  margin-top: 1.55rem;
+  padding-top: 1.35rem;
+  border-top: 1px dashed var(--color-hairline-dark);
+}
+
+.schedule-digest-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.7rem;
+}
+
+.schedule-table-wrap {
+  background-color: var(--color-surface);
+  border: 1.5px solid var(--color-hairline-dark);
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(31, 27, 22, 0.04);
+  overflow: hidden;
+}
+
+.schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.schedule-table thead th {
+  background-color: var(--color-bg-tint);
+  color: var(--color-green);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.58rem 0.9rem;
+  border-bottom: 1.5px solid var(--color-hairline-dark);
+}
+
+.schedule-col-date {
+  width: 32%;
+  min-width: 185px;
+  border-right: 1px solid var(--color-hairline-dark);
+}
+
+.schedule-col-slots {
+  text-align: center;
+}
+
+.schedule-table tbody tr + tr td,
+.schedule-table tbody tr + tr th {
+  border-top: 1px solid var(--color-hairline);
+}
+
+.schedule-date-cell {
+  font-family: var(--font-sans);
+  font-size: 0.87rem;
+  font-weight: 700;
+  color: var(--color-green);
+  padding: 0.58rem 0.9rem;
+  border-right: 1px solid var(--color-hairline-dark);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.schedule-branches-cell {
+  padding: 0.5rem 0.9rem;
+  vertical-align: middle;
+}
+
+.branch-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.branch-chip {
+  display: inline-block;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-hairline-dark);
+  border-radius: 3px;
+  padding: 0.18rem 0.52rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .schedule-digest {
+    margin-top: 1.3rem;
+    padding-top: 1.1rem;
+  }
+
+  .schedule-digest-header {
+    margin-bottom: 0.55rem;
+  }
+
+  .schedule-table,
+  .schedule-table tbody,
+  .schedule-table tr,
+  .schedule-table th,
+  .schedule-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .schedule-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .schedule-table tbody tr + tr {
+    border-top: 1.5px solid var(--color-hairline-dark);
+  }
+
+  .schedule-table tbody tr + tr td,
+  .schedule-table tbody tr + tr th {
+    border-top: none;
+  }
+
+  .schedule-date-cell {
+    background-color: var(--color-bg-tint);
+    border-right: none;
+    border-bottom: 1px dashed var(--color-hairline-dark);
+    padding: 0.42rem 0.72rem;
+    font-size: 0.82rem;
+  }
+
+  .schedule-branches-cell {
+    padding: 0.48rem 0.72rem;
+  }
+
+  .branch-chip-list {
+    justify-content: flex-start;
+    gap: 0.3rem;
+  }
+
+  .branch-chip {
+    font-size: 0.76rem;
+    padding: 0.16rem 0.46rem;
+  }
+}
+
 .btn-guidelines-peanut {
   display: inline-flex;
   align-items: center;
@@ -2163,6 +2317,41 @@ a {
   color: var(--color-muted);
   max-width: 440px;
   margin: 0 auto;
+}
+
+.success-slot-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  background-color: var(--color-bg-tint);
+  border: 1.5px solid var(--color-green);
+  border-radius: 4px;
+  padding: 0.72rem 1.25rem;
+  margin: 0.35rem auto 0.95rem auto;
+  max-width: 100%;
+}
+
+.success-slot-eyebrow {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--color-terracotta);
+}
+
+.success-slot-day {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--color-green);
+  line-height: 1.2;
+}
+
+.success-slot-meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-peanut);
 }
 
 /* --- 6. PARTICIPANT SUBMISSION MODAL (COMPACT NEWSPAPER BAG) --- */

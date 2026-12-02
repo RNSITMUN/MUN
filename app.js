@@ -20,8 +20,28 @@
     STORAGE_KEYS: {
       REGISTERED_USNS: "rnsit_munsoc_parishe_reg_usns",
       SUBMITTED_USNS: "rnsit_munsoc_parishe_sub_usns"
+    },
+    BRANCH_SLOT_DAYS: {
+      "CSE (AI & ML)": "Wednesday, Dec 2nd",
+      "CSE (DS)": "Wednesday, Dec 2nd",
+      "CSE (Cyber Security)": "Wednesday, Dec 2nd",
+      "AI&DS": "Wednesday, Dec 2nd",
+      "MBA": "Wednesday, Dec 2nd",
+      "CSE": "Thursday, Dec 3rd",
+      "CIVIL": "Thursday, Dec 3rd",
+      "MCA": "Thursday, Dec 3rd",
+      "ISE": "Friday, Dec 4th",
+      "CSBS": "Friday, Dec 4th",
+      "ECE": "Friday, Dec 4th",
+      "VLSI - Design and Technology": "Friday, Dec 4th",
+      "MECH": "Friday, Dec 4th",
+      "EEE": "Friday, Dec 4th"
     }
   };
+
+  function getSlotDayForBranch(branch) {
+    return CONFIG.BRANCH_SLOT_DAYS[branch] || "Dec 2–4, 2026";
+  }
 
   // State
   let boothPhotoBase64 = null;
@@ -303,6 +323,10 @@
 
         document.getElementById("success-reg-name").textContent = fullName;
         document.getElementById("success-reg-usn").textContent = usn;
+        const successBranchEl = document.getElementById("success-reg-branch");
+        const successDayEl = document.getElementById("success-reg-day");
+        if (successBranchEl) successBranchEl.textContent = department;
+        if (successDayEl) successDayEl.textContent = getSlotDayForBranch(department);
 
         regForm.setAttribute("hidden", "true");
         regSuccessView.removeAttribute("hidden");
