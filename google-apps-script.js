@@ -65,10 +65,12 @@ function doPost(e) {
       return handleRegistration(payload);
     } else if (action === "submit_bags") {
       return handleBagSubmission(payload);
+    } else if (action === "check_registration") {
+      return handleCheckRegistration(payload);
     } else {
       return createJsonResponse({
         status: "error",
-        message: "Invalid action specified. Supported: register, submit_bags"
+        message: "Invalid action specified. Supported: register, submit_bags, check_registration"
       }, 400);
     }
 
@@ -126,16 +128,15 @@ function handleRegistration(data) {
     });
   }
 
-  // Check duplicate USN
-  const existingData = sheet.getDataRange().getValues();
-  for (let i = 1; i < existingData.length; i++) {
-    if (String(existingData[i][2]).toUpperCase() === usn) {
-      return createJsonResponse({
-        status: "error",
-        code: "DUPLICATE_USN",
-        message: "USN " + usn + " is already registered for this event."
-      });
-    }
+  // Check duplicate USN (works even if column position shifts)
+  const existingRecord = findRegistrationByUsn(sheet, usn);
+  if (existingRecord) {
+    return createJsonResponse({
+      status: "error",
+      code: "DUPLICATE_USN",
+      message: "USN " + usn + " is already registered for this event.",
+      data: existingRecord
+    });
   }
 
   // Append new registration
@@ -155,6 +156,60 @@ function handleRegistration(data) {
     status: "success",
     message: "Registration successful! Welcome to the initiative.",
     data: { usn: usn, fullName: fullName, semester: semester }
+  });
+}
+
+/**
+ * Shared helper: locate an existing registration row by USN without exposing private email/phone.
+ */
+function findRegistrationByUsn(sheet, usn) {
+  if (!sheet || !usn || sheet.getLastRow() < 2) return null;
+
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  const usnColIdx = headers.indexOf("usn") !== -1 ? headers.indexOf("usn") : 2;
+  const nameColIdx = headers.indexOf("full name") !== -1 ? headers.indexOf("full name") : 1;
+  const deptColIdx = headers.indexOf("department") !== -1 ? headers.indexOf("department") : (headers.indexOf("branch") !== -1 ? headers.indexOf("branch") : 3);
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][usnColIdx] || "").trim().toUpperCase() === usn) {
+      return {
+        usn: usn,
+        fullName: String(rows[i][nameColIdx] || "").trim(),
+        department: String(rows[i][deptColIdx] || "").trim()
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * 1B. REGISTRATION STATUS CHECK HANDLER (BY USN)
+ */
+function handleCheckRegistration(data) {
+  const usn = String(data.usn || "").trim().toUpperCase();
+  if (!usn) {
+    return createJsonResponse({ status: "success", registered: false });
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(CONFIG.REGISTRATION_SHEET);
+  const record = findRegistrationByUsn(sheet, usn);
+
+  if (record) {
+    return createJsonResponse({
+      status: "success",
+      registered: true,
+      usn: record.usn,
+      fullName: record.fullName,
+      department: record.department
+    });
+  }
+
+  return createJsonResponse({
+    status: "success",
+    registered: false,
+    usn: usn
   });
 }
 

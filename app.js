@@ -45,6 +45,10 @@
 
   // State
   let boothPhotoBase64 = null;
+  let regUsnLocked = false;
+  let usnCheckTimer = null;
+  let lastCheckedUsn = "";
+  let usnCheckSeq = 0;
   let boothPhotoName = "";
   let boothGeotagText = "";
   let camStream = null;
@@ -204,11 +208,103 @@
   }
 
   // --- 1. REGISTRATION FORM LOGIC ---
+  function setRegistrationLockState(isLocked, info) {
+    regUsnLocked = isLocked;
+    const lockTargets = [nameInput, deptInput, semSelect, emailInput, phoneInput, submitRegBtn];
+    lockTargets.forEach(el => {
+      if (el) el.disabled = isLocked;
+    });
+
+    if (isLocked) {
+      const regUsn = (info && info.usn) || (usnInput ? usnInput.value.trim().toUpperCase() : "");
+      const dept = info && info.department ? info.department : "";
+      const fullName = info && info.fullName ? info.fullName : "";
+      const whoLabel = fullName ? `${fullName} (${regUsn})` : `USN ${regUsn}`;
+      const headline = dept
+        ? `Already Registered — ${whoLabel} • ${getSlotDayForBranch(dept)}`
+        : `Already Registered — ${whoLabel}`;
+      showStructuredSuccessAlert(
+        regAlert,
+        headline,
+        "Fold newspapers, craft sturdy bags & help make Kadalekayi Parishe 2026 plastic-free!"
+      );
+      if (regForm) clearAllErrors(regForm);
+    } else {
+      hideAlert(regAlert);
+    }
+  }
+
+  async function checkRegistrationUsn(rawUsn) {
+    const usn = String(rawUsn || "").trim().toUpperCase();
+    clearTimeout(usnCheckTimer);
+
+    if (usn.length !== 10 || !isValidUSN(usn)) {
+      lastCheckedUsn = "";
+      if (regUsnLocked) setRegistrationLockState(false);
+      return;
+    }
+
+    if (usn === lastCheckedUsn) return;
+    lastCheckedUsn = usn;
+    const seq = ++usnCheckSeq;
+
+    // Fast path if already stored on this device
+    const localRegistered = getStoredUSNs(CONFIG.STORAGE_KEYS.REGISTERED_USNS);
+    if (localRegistered.includes(usn)) {
+      setRegistrationLockState(true, { usn });
+    }
+
+    try {
+      const response = await sendToBackend({ action: "check_registration", usn });
+      if (seq !== usnCheckSeq) return;
+      if (!usnInput || usnInput.value.trim().toUpperCase() !== usn) return;
+
+      if (response && response.status === "success" && response.registered) {
+        saveStoredUSN(CONFIG.STORAGE_KEYS.REGISTERED_USNS, usn);
+        setRegistrationLockState(true, {
+          usn,
+          fullName: response.fullName || "",
+          department: response.department || ""
+        });
+      } else if (response && response.status === "success" && response.registered === false && !localRegistered.includes(usn)) {
+        if (regUsnLocked) setRegistrationLockState(false);
+      }
+    } catch (err) {
+      // Network/transient failure leaves form usable for normal submission
+    }
+  }
+
   function initRegistration() {
     if (!regForm) return;
 
+    if (usnInput) {
+      usnInput.addEventListener("input", () => {
+        clearInputError("reg-usn");
+        const currentUsn = usnInput.value.trim().toUpperCase();
+        if (regUsnLocked && currentUsn !== lastCheckedUsn) {
+          setRegistrationLockState(false);
+        }
+        clearTimeout(usnCheckTimer);
+        if (currentUsn.length === 10 && isValidUSN(currentUsn)) {
+          usnCheckTimer = setTimeout(() => {
+            checkRegistrationUsn(currentUsn);
+          }, 250);
+        } else {
+          lastCheckedUsn = "";
+        }
+      });
+
+      usnInput.addEventListener("blur", () => {
+        const currentUsn = usnInput.value.trim().toUpperCase();
+        if (currentUsn.length === 10 && isValidUSN(currentUsn) && currentUsn !== lastCheckedUsn) {
+          checkRegistrationUsn(currentUsn);
+        }
+      });
+    }
+
     regForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (regUsnLocked) return;
       await handleRegistrationSubmit();
     });
 
@@ -297,7 +393,7 @@
     // Device-level duplicate check
     const registeredUSNs = getStoredUSNs(CONFIG.STORAGE_KEYS.REGISTERED_USNS);
     if (registeredUSNs.includes(usn)) {
-      showAlert(regAlert, "error", `USN ${usn} has already been registered on this device.`);
+      setRegistrationLockState(true, { usn });
       return;
     }
 
@@ -334,6 +430,9 @@
 
         regForm.setAttribute("hidden", "true");
         regSuccessView.removeAttribute("hidden");
+      } else if (response.code === "DUPLICATE_USN") {
+        saveStoredUSN(CONFIG.STORAGE_KEYS.REGISTERED_USNS, usn);
+        setRegistrationLockState(true, { usn, ...(response.data || {}) });
       } else {
         showAlert(regAlert, "error", response.message || "Failed to register. Please try again.");
       }
@@ -342,6 +441,9 @@
       console.error("Registration error:", err);
     } finally {
       setButtonLoading(submitRegBtn, false);
+      if (regUsnLocked && submitRegBtn) {
+        submitRegBtn.disabled = true;
+      }
     }
   }
 
@@ -1238,6 +1340,14 @@
     console.info("Simulating backend response for demo/testing.", payload);
     await new Promise(resolve => setTimeout(resolve, 600));
 
+    if (payload.action === "check_registration") {
+      return {
+        status: "success",
+        registered: getStoredUSNs(CONFIG.STORAGE_KEYS.REGISTERED_USNS).includes(payload.usn),
+        usn: payload.usn
+      };
+    }
+
     return {
       status: "success",
       message: payload.action === "register" ? "Registration recorded successfully!" : "Bags verified and recorded!",
@@ -1277,6 +1387,24 @@
     if (!alertEl) return;
     alertEl.className = `form-status-alert alert-${type}`;
     alertEl.textContent = message;
+    alertEl.removeAttribute("hidden");
+  }
+
+  function showStructuredSuccessAlert(alertEl, highlightText, quoteText) {
+    if (!alertEl) return;
+    alertEl.className = "form-status-alert alert-success";
+    alertEl.textContent = "";
+
+    const highlightSpan = document.createElement("span");
+    highlightSpan.className = "alert-highlight-line";
+    highlightSpan.textContent = highlightText;
+
+    const quoteSpan = document.createElement("span");
+    quoteSpan.className = "alert-quote-line";
+    quoteSpan.textContent = quoteText;
+
+    alertEl.appendChild(highlightSpan);
+    alertEl.appendChild(quoteSpan);
     alertEl.removeAttribute("hidden");
   }
 
