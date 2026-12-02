@@ -228,6 +228,7 @@ function handleBagSubmission(data) {
     "Semester",
     "Email",
     "Bags Made",
+    "Daily Breakdown",
     "Photo Drive Link",
     "Geotag",
     "Heard From",
@@ -241,7 +242,7 @@ function handleBagSubmission(data) {
     sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
   }
 
-  // Ensure existing sheets cleanly support Branch, Semester, Email, Geotag & Heard From without shifting existing rows
+  // Ensure existing sheets cleanly support all columns without shifting existing rows
   let lastCol = sheet.getLastColumn();
   let headers = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
 
@@ -254,7 +255,7 @@ function handleBagSubmission(data) {
     sheet.getRange(1, 1, 1, canonicalHeaders.length).setValues([canonicalHeaders]).setFontWeight("bold").setBackground("#F4EFE6");
     headers = canonicalHeaders.slice();
   } else {
-    ["Branch", "Semester", "Email", "Geotag", "Heard From"].forEach(function (colName) {
+    ["Branch", "Semester", "Email", "Daily Breakdown", "Geotag", "Heard From"].forEach(function (colName) {
       if (headers.indexOf(colName) === -1) {
         headers.push(colName);
         sheet.getRange(1, headers.length).setValue(colName).setFontWeight("bold").setBackground("#F4EFE6");
@@ -301,22 +302,52 @@ function handleBagSubmission(data) {
     });
   }
 
-  // Prevent duplicate submission for the same USN
+  const now = new Date();
+  const todayKey = formatIstDateKey(now);
+  const todayLabel = formatIstDateLabel(now);
+
+  // Enforce 1 submission per day (IST) per USN; allow another event day to update the existing row
   const usnColIdx = headers.indexOf("USN");
+  const tsColIdx = headers.indexOf("Timestamp");
+  const bagsColIdx = headers.indexOf("Bags Made");
+  const breakdownColIdx = headers.indexOf("Daily Breakdown");
+  const photoColIdx = headers.indexOf("Photo Drive Link");
+  const geotagColIdx = headers.indexOf("Geotag");
+  const heardColIdx = headers.indexOf("Heard From");
+
+  let existingRowNumber = -1;
+  let existingRowValues = null;
+
   if (usnColIdx !== -1 && sheet.getLastRow() > 1) {
     const existingRows = sheet.getDataRange().getValues();
     for (let i = 1; i < existingRows.length; i++) {
-      if (String(existingRows[i][usnColIdx]).trim().toUpperCase() === usn) {
-        return createJsonResponse({
-          status: "error",
-          code: "DUPLICATE_SUBMISSION",
-          message: "Submission for USN " + usn + " has already been recorded."
-        });
+      if (String(existingRows[i][usnColIdx] || "").trim().toUpperCase() === usn) {
+        existingRowNumber = i + 1; // 1-indexed sheet row
+        existingRowValues = existingRows[i];
+        break;
       }
     }
   }
 
-  // Upload image to Google Drive
+  if (existingRowValues) {
+    const prevTimestamp = tsColIdx !== -1 ? existingRowValues[tsColIdx] : null;
+    const prevBreakdown = breakdownColIdx !== -1 ? String(existingRowValues[breakdownColIdx] || "").trim() : "";
+    const prevDateKey = prevTimestamp instanceof Date ? formatIstDateKey(prevTimestamp) : "";
+
+    const alreadySubmittedToday =
+      (prevBreakdown && prevBreakdown.indexOf(todayLabel + ":") !== -1) ||
+      (prevDateKey && prevDateKey === todayKey);
+
+    if (alreadySubmittedToday) {
+      return createJsonResponse({
+        status: "error",
+        code: "DUPLICATE_DAILY_SUBMISSION",
+        message: "Submission for USN " + usn + " has already been recorded today (" + todayLabel + "). Visit again on another event day to add more bags!"
+      });
+    }
+  }
+
+  // Upload today's photo to Google Drive
   let fileUrl = "";
   try {
     const driveFolder = getOrCreateUploadsFolder(CONFIG.DRIVE_FOLDER_NAME);
@@ -332,7 +363,7 @@ function handleBagSubmission(data) {
     }
 
     const decodedBytes = Utilities.base64Decode(cleanBase64);
-    const sanitizedFileName = (usn + "_" + new Date().getTime() + "_" + fileName).replace(/[^a-zA-Z0-9_.-]/g, "_");
+    const sanitizedFileName = (usn + "_" + now.getTime() + "_" + fileName).replace(/[^a-zA-Z0-9_.-]/g, "_");
     const blob = Utilities.newBlob(decodedBytes, mimeType, sanitizedFileName);
     const uploadedFile = driveFolder.createFile(blob);
 
@@ -348,25 +379,80 @@ function handleBagSubmission(data) {
     });
   }
 
-  const rowMap = {
-    "Timestamp": new Date(),
-    "Full Name": fullName,
-    "USN": usn,
-    "Branch": department,
-    "Semester": semester,
-    "Email": email,
-    "Bags Made": bagCount,
-    "Photo Drive Link": fileUrl,
-    "Geotag": geotagLocation,
-    "Heard From": heardFrom,
-    "Status": "Pending Manual Verification"
-  };
+  const todayBagsEntry = todayLabel + ": " + bagCount + " bags";
+  let totalBags = bagCount;
+  let targetRowNumber = -1;
+  let finalPhotoText = "[" + todayLabel + "] " + fileUrl;
+  let finalGeotagText = "[" + todayLabel + "] " + geotagLocation;
 
-  const orderedRow = headers.map(function (col) {
-    return rowMap.hasOwnProperty(col) ? rowMap[col] : "";
-  });
+  if (existingRowNumber !== -1 && existingRowValues) {
+    // Way 2: Update existing student row cleanly with separate per-date bag counts & all day photos
+    const prevTimestamp = tsColIdx !== -1 && existingRowValues[tsColIdx] instanceof Date ? existingRowValues[tsColIdx] : null;
+    const prevDateLabel = prevTimestamp ? formatIstDateLabel(prevTimestamp) : "Previous Day";
+    const prevBags = bagsColIdx !== -1 ? (parseInt(existingRowValues[bagsColIdx], 10) || 0) : 0;
+    const prevBreakdown = breakdownColIdx !== -1 ? String(existingRowValues[breakdownColIdx] || "").trim() : "";
+    const prevPhoto = photoColIdx !== -1 ? String(existingRowValues[photoColIdx] || "").trim() : "";
+    const prevGeotag = geotagColIdx !== -1 ? String(existingRowValues[geotagColIdx] || "").trim() : "";
+    const prevHeard = heardColIdx !== -1 ? String(existingRowValues[heardColIdx] || "").trim() : "";
 
-  sheet.appendRow(orderedRow);
+    totalBags = prevBags + bagCount;
+    const baseBreakdown = prevBreakdown || (prevBags > 0 ? (prevDateLabel + ": " + prevBags + " bags") : "");
+    const updatedBreakdown = baseBreakdown ? (baseBreakdown + "\n" + todayBagsEntry) : todayBagsEntry;
+    finalPhotoText = appendDateTaggedEntry(prevPhoto, prevDateLabel, todayLabel, fileUrl);
+    finalGeotagText = appendDateTaggedEntry(prevGeotag, prevDateLabel, todayLabel, geotagLocation);
+    const updatedHeard = prevHeard && heardFrom && prevHeard.indexOf(heardFrom) === -1
+      ? (prevHeard + "; " + heardFrom)
+      : (prevHeard || heardFrom);
+
+    const updateMap = {
+      "Timestamp": now,
+      "Full Name": fullName,
+      "Branch": department,
+      "Semester": semester,
+      "Email": email,
+      "Bags Made": totalBags,
+      "Daily Breakdown": updatedBreakdown,
+      "Photo Drive Link": finalPhotoText,
+      "Geotag": finalGeotagText,
+      "Heard From": updatedHeard,
+      "Status": "Pending Manual Verification"
+    };
+
+    const updatedRow = headers.map(function (col, idx) {
+      return updateMap.hasOwnProperty(col) ? updateMap[col] : existingRowValues[idx];
+    });
+    sheet.getRange(existingRowNumber, 1, 1, headers.length).setValues([updatedRow]);
+    targetRowNumber = existingRowNumber;
+  } else {
+    const rowMap = {
+      "Timestamp": now,
+      "Full Name": fullName,
+      "USN": usn,
+      "Branch": department,
+      "Semester": semester,
+      "Email": email,
+      "Bags Made": totalBags,
+      "Daily Breakdown": todayBagsEntry,
+      "Photo Drive Link": finalPhotoText,
+      "Geotag": finalGeotagText,
+      "Heard From": heardFrom,
+      "Status": "Pending Manual Verification"
+    };
+
+    const orderedRow = headers.map(function (col) {
+      return rowMap.hasOwnProperty(col) ? rowMap[col] : "";
+    });
+    sheet.appendRow(orderedRow);
+    targetRowNumber = sheet.getLastRow();
+  }
+
+  // Convert date-prefixed & multi-line Drive/Maps URLs into true clickable hyperlinks inside the cell
+  if (photoColIdx !== -1 && targetRowNumber > 1) {
+    applyClickableLinks(sheet.getRange(targetRowNumber, photoColIdx + 1), finalPhotoText);
+  }
+  if (geotagColIdx !== -1 && targetRowNumber > 1) {
+    applyClickableLinks(sheet.getRange(targetRowNumber, geotagColIdx + 1), finalGeotagText);
+  }
 
   // Ensure numeric columns never inherit Date/Time formatting (e.g. 3 -> 02/01/1900)
   const lastRow = sheet.getLastRow();
@@ -379,7 +465,9 @@ function handleBagSubmission(data) {
 
   return createJsonResponse({
     status: "success",
-    message: "Submission saved for manual verification!",
+    message: totalBags > bagCount
+      ? "Added " + bagCount + " bags for " + todayLabel + " (Total: " + totalBags + " bags)!"
+      : "Submission saved for manual verification!",
     data: {
       usn: usn,
       fullName: fullName,
@@ -387,9 +475,48 @@ function handleBagSubmission(data) {
       semester: semester,
       email: email,
       bagCount: bagCount,
+      totalBags: totalBags,
+      dateLabel: todayLabel,
       fileUrl: fileUrl
     }
   });
+}
+
+function formatIstDateKey(dateObj) {
+  return Utilities.formatDate(dateObj, "Asia/Kolkata", "yyyy-MM-dd");
+}
+
+function formatIstDateLabel(dateObj) {
+  return Utilities.formatDate(dateObj, "Asia/Kolkata", "dd MMM yyyy");
+}
+
+function appendDateTaggedEntry(existingText, legacyDateLabel, currentDateLabel, newValue) {
+  const cleanExisting = String(existingText || "").trim();
+  const taggedNew = "[" + currentDateLabel + "] " + newValue;
+  if (!cleanExisting) return taggedNew;
+  const normalizedExisting = cleanExisting.indexOf("[") === 0
+    ? cleanExisting
+    : ("[" + legacyDateLabel + "] " + cleanExisting);
+  return normalizedExisting + "\n" + taggedNew;
+}
+
+function applyClickableLinks(range, cellText) {
+  const text = String(cellText || "");
+  if (!text) return;
+
+  const urlRegex = /https?:\/\/\S+/g;
+  const builder = SpreadsheetApp.newRichTextValue().setText(text);
+  let hasUrl = false;
+  let match;
+
+  while ((match = urlRegex.exec(text)) !== null) {
+    hasUrl = true;
+    builder.setLinkUrl(match.index, match.index + match[0].length, match[0]);
+  }
+
+  if (hasUrl) {
+    range.setRichTextValue(builder.build());
+  }
 }
 
 function getOrCreateUploadsFolder(folderName) {

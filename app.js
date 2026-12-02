@@ -1213,9 +1213,11 @@
 
     if (hasErrors) return;
 
-    const submittedUSNs = getStoredUSNs(CONFIG.STORAGE_KEYS.SUBMITTED_USNS);
-    if (submittedUSNs.includes(usn)) {
-      showAlert(boothAlert, "error", `Submission for USN ${usn} has already been recorded on this device.`);
+    const todayKey = getLocalDateKey();
+    const dailySubmissionKey = `${usn}_${todayKey}`;
+    const submittedEntries = getStoredUSNs(CONFIG.STORAGE_KEYS.SUBMITTED_USNS);
+    if (submittedEntries.includes(dailySubmissionKey)) {
+      showAlert(boothAlert, "error", `Submission for USN ${usn} has already been recorded today (${todayKey}). Come back on another event day to submit more bags!`);
       return;
     }
 
@@ -1240,15 +1242,22 @@
     try {
       const response = await sendToBackend(payload);
       if (response.status === "success") {
-        saveStoredUSN(CONFIG.STORAGE_KEYS.SUBMITTED_USNS, usn);
+        saveStoredUSN(CONFIG.STORAGE_KEYS.SUBMITTED_USNS, dailySubmissionKey);
         trackEvent("Bags_Verified_Success", {
           department: department,
           bagCount: bagCount,
           semester: semester
         });
+        const successMsgEl = boothSuccessView ? boothSuccessView.querySelector("p") : null;
+        if (successMsgEl && response.data && response.data.totalBags > bagCount) {
+          successMsgEl.textContent = `Thank you! Added ${bagCount} bags today (Total across days: ${response.data.totalBags} bags). Saved for manual verification by RNSIT MUNSoc.`;
+        }
         formBooth.setAttribute("hidden", "true");
         boothSuccessView.removeAttribute("hidden");
       } else {
+        if (response.code === "DUPLICATE_DAILY_SUBMISSION") {
+          saveStoredUSN(CONFIG.STORAGE_KEYS.SUBMITTED_USNS, dailySubmissionKey);
+        }
         showAlert(boothAlert, "error", response.message || "Failed to submit. Please try again.");
       }
     } catch (err) {
@@ -1433,6 +1442,14 @@
         label.textContent = btn.dataset.originalText;
       }
     }
+  }
+
+  function getLocalDateKey() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
 
   function getStoredUSNs(key) {
