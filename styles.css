@@ -2507,6 +2507,15 @@ a {
   grid-column: 2 / 3;
 }
 
+.booth-other-wrap {
+  margin-top: 0.45rem;
+}
+
+.booth-other-wrap .field-input {
+  background-color: var(--color-surface);
+  border-style: dashed;
+}
+
 @media (min-width: 520px) {
   .booth-form-grid {
     gap: 0.65rem 0.8rem;

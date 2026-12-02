@@ -175,6 +175,7 @@ function handleBagSubmission(data) {
     "Bags Made",
     "Photo Drive Link",
     "Geotag",
+    "Heard From",
     "Status"
   ];
 
@@ -185,7 +186,7 @@ function handleBagSubmission(data) {
     sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
   }
 
-  // Ensure existing sheets cleanly support Branch, Semester, Email & Geotag without shifting existing rows
+  // Ensure existing sheets cleanly support Branch, Semester, Email, Geotag & Heard From without shifting existing rows
   let lastCol = sheet.getLastColumn();
   let headers = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
 
@@ -198,7 +199,7 @@ function handleBagSubmission(data) {
     sheet.getRange(1, 1, 1, canonicalHeaders.length).setValues([canonicalHeaders]).setFontWeight("bold").setBackground("#F4EFE6");
     headers = canonicalHeaders.slice();
   } else {
-    ["Branch", "Semester", "Email", "Geotag"].forEach(function (colName) {
+    ["Branch", "Semester", "Email", "Geotag", "Heard From"].forEach(function (colName) {
       if (headers.indexOf(colName) === -1) {
         headers.push(colName);
         sheet.getRange(1, headers.length).setValue(colName).setFontWeight("bold").setBackground("#F4EFE6");
@@ -212,6 +213,7 @@ function handleBagSubmission(data) {
   const semester = String(data.semester || "").trim();
   const email = String(data.email || "").trim().toLowerCase();
   const bagCount = parseInt(data.bagCount, 10);
+  const heardFrom = String(data.hearAbout || "").trim();
   const geotagLocation = String(data.geotagLocation || "Uploaded File").trim();
   const photoBase64 = data.photoBase64;
   const fileName = data.fileName || ("BagSubmission_" + usn + ".jpg");
@@ -301,6 +303,7 @@ function handleBagSubmission(data) {
     "Bags Made": bagCount,
     "Photo Drive Link": fileUrl,
     "Geotag": geotagLocation,
+    "Heard From": heardFrom,
     "Status": "Pending Manual Verification"
   };
 

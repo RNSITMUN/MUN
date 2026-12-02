@@ -979,6 +979,29 @@
             </div>
 
             <div class="form-field booth-field-full">
+              <label for="booth-hear-about" class="field-label">How did you hear about this event? <span class="required">*</span></label>
+              <select id="booth-hear-about" name="hearAbout" class="field-select" required>
+                <option value="">Select Option</option>
+                <option value="RNSIT MUNSoc WhatsApp Announcements">RNSIT MUNSoc WhatsApp Announcements</option>
+                <option value="Class / Department WhatsApp Group">Class / Department WhatsApp Group</option>
+                <option value="Official Email (Principal / Dean Student Welfare)">Official Email (Principal / Dean Student Welfare)</option>
+                <option value="RNSIT MUNSoc Instagram">RNSIT MUNSoc Instagram</option>
+                <option value="RNSIT MUNSoc LinkedIn">RNSIT MUNSoc LinkedIn</option>
+                <option value="Friends / Word of Mouth">Friends / Word of Mouth</option>
+                <option value="Walk-in / Saw the Setup at Quadrangle">Walk-in / Saw the Setup at Quadrangle</option>
+                <option value="Faculty / Class Coordinator Announcement">Faculty / Class Coordinator Announcement</option>
+                <option value="Other">Other</option>
+              </select>
+              <span class="field-error" id="err-booth-hear-about"></span>
+
+              <div class="booth-other-wrap" id="booth-hear-other-wrap" hidden>
+                <input type="text" id="booth-hear-other" name="hearAboutOther" class="field-input"
+                  placeholder="Add comments (how did you hear about this event?)..." maxlength="150" autocomplete="off">
+                <span class="field-error" id="err-booth-hear-other"></span>
+              </div>
+            </div>
+
+            <div class="form-field booth-field-full">
               <label class="field-label">1 Geotag Photo at Photo Stand <span class="required">*</span></label>
 
               <!-- 1. Compact Choice Row: Live Geotag Camera OR Upload File -->

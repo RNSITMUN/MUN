@@ -68,6 +68,7 @@
   let nameInput, usnInput, deptInput, semSelect, emailInput, phoneInput;
   let boothOverlay, btnCloseBooth, formBooth, boothAlert, boothSuccessView, submitBoothBtn;
   let boothUsnInput, boothNameInput, boothDeptSelect, boothSemSelect, boothEmailInput, boothBagCountInput, boothPhotoInput;
+  let boothHearAboutSelect, boothHearOtherWrap, boothHearOtherInput;
   let boothDropzone, dropzonePreview, boothPreviewImg, boothFilename, boothGeotagMeta;
   let photoPickerRow, geotagCamBox, geotagVideo, camGpsDot, camGpsStatus;
   let camLiveMapImg, camLiveTitle, camLiveStreet, camLiveCoords, camLiveTime;
@@ -103,6 +104,9 @@
     boothEmailInput = document.getElementById("booth-email");
     boothBagCountInput = document.getElementById("booth-bag-count");
     boothPhotoInput = document.getElementById("booth-photo-input");
+    boothHearAboutSelect = document.getElementById("booth-hear-about");
+    boothHearOtherWrap = document.getElementById("booth-hear-other-wrap");
+    boothHearOtherInput = document.getElementById("booth-hear-other");
     boothDropzone = document.getElementById("booth-dropzone");
     dropzonePreview = document.getElementById("dropzone-preview");
     boothPreviewImg = document.getElementById("booth-preview-img");
@@ -386,6 +390,29 @@
       boothPhotoInput.addEventListener("change", () => {
         if (boothPhotoInput.files && boothPhotoInput.files.length > 0) {
           handleBoothFile(boothPhotoInput.files[0]);
+        }
+      });
+    }
+
+    if (boothHearAboutSelect) {
+      boothHearAboutSelect.addEventListener("change", () => {
+        clearInputError("booth-hear-about");
+        const isOther = boothHearAboutSelect.value === "Other";
+        if (boothHearOtherWrap) {
+          if (isOther) {
+            boothHearOtherWrap.removeAttribute("hidden");
+          } else {
+            boothHearOtherWrap.setAttribute("hidden", "true");
+          }
+        }
+        if (boothHearOtherInput) {
+          boothHearOtherInput.required = isOther;
+          if (!isOther) {
+            boothHearOtherInput.value = "";
+            clearInputError("booth-hear-other");
+          } else {
+            boothHearOtherInput.focus();
+          }
         }
       });
     }
@@ -1025,6 +1052,8 @@
     const semester = boothSemSelect ? boothSemSelect.value.trim() : "";
     const email = boothEmailInput ? boothEmailInput.value.trim() : "";
     const bagCount = parseInt(boothBagCountInput.value, 10);
+    const hearChoice = boothHearAboutSelect ? boothHearAboutSelect.value.trim() : "";
+    const hearOther = boothHearOtherInput ? boothHearOtherInput.value.trim() : "";
 
     let hasErrors = false;
 
@@ -1067,6 +1096,14 @@
       hasErrors = true;
     }
 
+    if (!hearChoice) {
+      showInputError("booth-hear-about", "Please select how you heard about this event.");
+      hasErrors = true;
+    } else if (hearChoice === "Other" && !hearOther) {
+      showInputError("booth-hear-other", "Please add comments specifying how you heard.");
+      hasErrors = true;
+    }
+
     if (!boothPhotoBase64) {
       showInputError("booth-photo", "Please upload 1 geotag photo holding your stamped bags.");
       hasErrors = true;
@@ -1080,6 +1117,8 @@
       return;
     }
 
+    const hearAbout = hearChoice === "Other" ? `Other: ${hearOther}` : hearChoice;
+
     const payload = {
       action: "submit_bags",
       fullName,
@@ -1088,6 +1127,7 @@
       semester,
       email,
       bagCount,
+      hearAbout,
       geotagLocation: boothGeotagText || "Uploaded File",
       photoBase64: boothPhotoBase64,
       fileName: boothPhotoName || `Bags_${usn}.jpg`
