@@ -2382,6 +2382,15 @@ a {
   color: var(--color-peanut);
 }
 
+.booth-cert-box {
+  margin-top: 0.95rem;
+  margin-bottom: 0;
+}
+
+.booth-cert-box .success-slot-day {
+  font-size: 1.05rem;
+}
+
 /* --- 6. PARTICIPANT SUBMISSION MODAL (COMPACT NEWSPAPER BAG) --- */
 .booth-modal-backdrop {
   position: fixed;
