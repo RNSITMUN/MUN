@@ -1408,9 +1408,7 @@
       if (rank <= 3) card.classList.add(`lb-rank-${rank}`);
       if (isYou) card.classList.add("lb-row-you");
 
-      const rankSeal = document.createElement("span");
-      rankSeal.className = "lb-rank-seal";
-      rankSeal.textContent = `#${rank}`;
+      const rankSeal = createPeanutRankSeal(rank);
 
       const personCol = document.createElement("div");
       personCol.className = "lb-person-col";
@@ -1440,19 +1438,7 @@
       personCol.appendChild(nameRow);
       personCol.appendChild(metaRow);
 
-      const bagsBadge = document.createElement("div");
-      bagsBadge.className = "lb-bags-badge";
-
-      const bagsNum = document.createElement("span");
-      bagsNum.className = "lb-bags-num";
-      bagsNum.textContent = String(entry.bags);
-
-      const bagsUnit = document.createElement("span");
-      bagsUnit.className = "lb-bags-unit";
-      bagsUnit.textContent = "bags";
-
-      bagsBadge.appendChild(bagsNum);
-      bagsBadge.appendChild(bagsUnit);
+      const bagsBadge = createPaperBagCountBadge(entry.bags, rank);
 
       card.appendChild(rankSeal);
       card.appendChild(personCol);
@@ -1461,6 +1447,278 @@
     });
 
     bodyEl.appendChild(listEl);
+  }
+
+  function createSvgEl(tag, attrs) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs).forEach(k => el.setAttribute(k, attrs[k]));
+    return el;
+  }
+
+  function createPeanutRankSeal(rank) {
+    const wrap = document.createElement("span");
+    wrap.className = "lb-rank-peanut";
+    wrap.setAttribute("aria-label", `Rank ${rank}`);
+
+    const palettes = {
+      1: { fill: "#EBB63E", shade: "#D49622", hi: "#FDE79C", vein: "#99650D", inner: "#FFF8E1", stroke: "#784D09", text: "#5C3904" },
+      2: { fill: "#CEC8BE", shade: "#B3ACA1", hi: "#F0ECE6", vein: "#7D766C", inner: "#FAF8F5", stroke: "#554E45", text: "#2B2620" },
+      3: { fill: "#D17F4C", shade: "#B46232", hi: "#F2B58C", vein: "#843E18", inner: "#FFF3EA", stroke: "#693214", text: "#693214" },
+      default: { fill: "#DFAA73", shade: "#C88E54", hi: "#F7DBB2", vein: "#9A5D2C", inner: "#FFF7EB", stroke: "#693C1B", text: "#4F2B11" }
+    };
+    const p = palettes[rank] || palettes.default;
+
+    const svg = createSvgEl("svg", {
+      viewBox: "0 0 50 64",
+      class: "lb-peanut-svg",
+      "aria-hidden": "true"
+    });
+
+    // Realistic organic roasted peanut pod silhouette (subtle bumpy contour + natural pinch + slight top tip)
+    svg.appendChild(createSvgEl("path", {
+      d: "M24.5 7.5 C26.8 7.4 28.5 8.5 31 9.4 C37.2 11.4 41.2 16 40.8 22.2 C40.5 26.2 38.4 29 36.2 31.6 C38.8 34.4 42.4 38.2 42.2 44.5 C42 52.8 35.4 59 25.5 59.5 C23.2 59.6 21 59.1 19 58.6 C11.8 56.8 7.8 51.2 8.1 44.2 C8.4 38.4 11.2 34.8 13.6 31.8 C11.2 29.2 8.6 26.2 8.6 21.6 C8.6 14.5 14.8 8.2 22.6 7.8 C23.3 7.7 23.9 7.5 24.5 7.5 Z",
+      fill: p.fill,
+      stroke: p.stroke,
+      "stroke-width": "2.1",
+      "stroke-linejoin": "round"
+    }));
+
+    // Subtle right-side curved shadow to give 3D roasted shell depth
+    svg.appendChild(createSvgEl("path", {
+      d: "M31 11.2 C36 13.4 38.8 17.5 38.4 22.2 C38.1 25.6 36.2 28.2 34.1 31.4 C36.6 34.2 39.8 38 39.6 44.2 C39.4 51.2 34 56.6 26 57.5 C31.5 55.2 35.2 49.8 35.4 44 C35.6 38.4 33 34.6 31 31.6 C33.2 28.4 35.2 25.4 35.4 21.8 C35.6 17.4 33.8 13.6 31 11.2 Z",
+      fill: p.shade,
+      opacity: "0.45"
+    }));
+
+    // Left highlight sheen
+    svg.appendChild(createSvgEl("path", {
+      d: "M19.5 11 C14.5 12.4 11.5 16.4 11.8 21.2",
+      fill: "none",
+      stroke: p.hi,
+      "stroke-width": "1.6",
+      "stroke-linecap": "round"
+    }));
+
+    // Realistic reticulated peanut shell net veins (vertical + curved horizontal shell ridges)
+    [
+      "M19.5 9.5 C18.5 15.5 18.8 21.5 20 27.5",
+      "M25 8.8 C24.6 15.5 24.8 22 25.2 27.8",
+      "M30.5 10.2 C31.4 16 31.2 22 29.8 27.5",
+      "M12.5 16.5 Q24.8 19.8 37.5 16.5",
+      "M11.2 22.8 Q24.8 26.2 38.2 22.6",
+      "M14.5 28.8 Q24.8 31.2 35.2 28.8"
+    ].forEach(d => {
+      svg.appendChild(createSvgEl("path", {
+        d,
+        fill: "none",
+        stroke: p.vein,
+        "stroke-width": "1.05",
+        "stroke-linecap": "round",
+        opacity: "0.52"
+      }));
+    });
+
+    // High-contrast crisp cream seal inside the plump lower lobe so rank number stays sharp
+    svg.appendChild(createSvgEl("circle", {
+      cx: "25",
+      cy: "41",
+      r: "11.2",
+      fill: p.inner,
+      stroke: p.stroke,
+      "stroke-width": "1.4"
+    }));
+
+    const label = createSvgEl("text", {
+      x: "25",
+      y: "41.2",
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+      fill: p.text,
+      "font-family": "'Fraunces', Georgia, serif",
+      "font-size": rank >= 100 ? "10.5" : (rank >= 10 ? "11.5" : "13"),
+      "font-weight": "800"
+    });
+    label.textContent = `#${rank}`;
+    svg.appendChild(label);
+
+    wrap.appendChild(svg);
+    return wrap;
+  }
+
+  function createPaperBagCountBadge(bags, rank) {
+    const wrap = document.createElement("div");
+    wrap.className = "lb-paperbag-badge";
+    wrap.setAttribute("aria-label", `${bags} newspaper bags`);
+
+    // Authentic handleless folded newspaper bag (like Kadalekayi Parishe groundnut pouches)
+    let paperFill = "#F5EDE0";
+    let cuffFill = "#E7DAC3";
+    let innerRimFill = "#B8A589";
+    let gussetFill = "#DFCFB4";
+    let edgeStroke = "#6E5A43";
+    let inkPrint = "#9E8F79";
+    let stampStroke = "#274733";
+    let stampBg = "#FFFDF9";
+    let numCol = "#1F1B16";
+    let unitCol = "#274733";
+
+    if (rank === 1) {
+      paperFill = "#FAF2DF";
+      cuffFill = "#ECD297";
+      innerRimFill = "#B88C38";
+      gussetFill = "#E4C57D";
+      edgeStroke = "#7D540C";
+      inkPrint = "#A6874B";
+      stampStroke = "#9A670A";
+      stampBg = "#FFF9E8";
+      numCol = "#7A4E04";
+      unitCol = "#9A670A";
+    } else if (rank === 2 || rank === 3) {
+      paperFill = "#F4ECE0";
+      cuffFill = "#E3D6C0";
+      innerRimFill = "#506E5B";
+      gussetFill = "#D8C8AF";
+      edgeStroke = "#274733";
+      inkPrint = "#8C806D";
+      stampStroke = "#274733";
+      stampBg = "#EAF2ED";
+      numCol = "#1B3A26";
+      unitCol = "#274733";
+    }
+
+    const svg = createSvgEl("svg", {
+      viewBox: "0 0 72 62",
+      class: "lb-paperbag-svg",
+      "aria-hidden": "true"
+    });
+
+    // Subtle shadowed inside mouth of the open handleless paper pouch (no handles)
+    svg.appendChild(createSvgEl("path", {
+      d: "M13 9 Q36 5.5 59 9 L60 14 L12 14 Z",
+      fill: innerRimFill,
+      stroke: edgeStroke,
+      "stroke-width": "1.3",
+      "stroke-linejoin": "round"
+    }));
+
+    // Handleless folded rectangular newspaper bag body (slightly organic hand-folded paper taper)
+    svg.appendChild(createSvgEl("path", {
+      d: "M11.5 11 Q36 12.5 60.5 11 L63 55 C63.1 56.8 61.6 58 59.8 58 L12.2 58 C10.4 58 8.9 56.8 9 55 Z",
+      fill: paperFill,
+      stroke: edgeStroke,
+      "stroke-width": "1.8",
+      "stroke-linejoin": "round"
+    }));
+
+    // Folded-over top newspaper cuff lip (clean straight/creased top edge, zero handles)
+    svg.appendChild(createSvgEl("path", {
+      d: "M11.5 11 Q36 12.5 60.5 11 L61 20 L11 20 Z",
+      fill: cuffFill,
+      stroke: edgeStroke,
+      "stroke-width": "1.1",
+      "stroke-linejoin": "round"
+    }));
+
+    // Newspaper masthead text bars inside top folded cuff
+    svg.appendChild(createSvgEl("line", {
+      x1: "15", y1: "15.8", x2: "37", y2: "15.8",
+      stroke: inkPrint,
+      "stroke-width": "2.1",
+      opacity: "0.78"
+    }));
+    svg.appendChild(createSvgEl("line", {
+      x1: "42", y1: "15.8", x2: "57", y2: "15.8",
+      stroke: inkPrint,
+      "stroke-width": "1.4",
+      opacity: "0.58"
+    }));
+
+    // Faint printed newspaper columns along left & right edges
+    const colLines = [
+      [14.5, 24, 24.5, 24], [14.5, 27, 22, 27], [14.5, 30, 24, 30],
+      [14, 34, 23, 34], [14, 37, 25, 37], [13.5, 41, 22, 41],
+      [47.5, 24, 57.5, 24], [49, 27, 57.5, 27], [48, 30, 57.5, 30],
+      [47, 34, 57, 34], [48, 37, 57.5, 37], [50, 41, 58, 41]
+    ];
+    colLines.forEach(([x1, y1, x2, y2]) => {
+      svg.appendChild(createSvgEl("line", {
+        x1: String(x1), y1: String(y1), x2: String(x2), y2: String(y2),
+        stroke: inkPrint,
+        "stroke-width": "1.2",
+        "stroke-linecap": "round",
+        opacity: "0.48"
+      }));
+    });
+
+    // Folded bottom newspaper tuck & triangular corner gusset folds
+    svg.appendChild(createSvgEl("path", {
+      d: "M10 51.5 L62 51.5 L62.5 56 C62.5 57.2 61.5 58 59.8 58 L12.2 58 C10.5 58 9.5 57.2 9.5 56 Z",
+      fill: gussetFill,
+      opacity: "0.88"
+    }));
+    svg.appendChild(createSvgEl("path", {
+      d: "M10 51.5 L17 46.5 L55 46.5 L62 51.5",
+      fill: "none",
+      stroke: edgeStroke,
+      "stroke-width": "1",
+      opacity: "0.45",
+      "stroke-linejoin": "round"
+    }));
+    svg.appendChild(createSvgEl("line", {
+      x1: "17", y1: "46.5", x2: "15", y2: "20",
+      stroke: edgeStroke,
+      "stroke-width": "0.9",
+      opacity: "0.28"
+    }));
+    svg.appendChild(createSvgEl("line", {
+      x1: "55", y1: "46.5", x2: "57", y2: "20",
+      stroke: edgeStroke,
+      "stroke-width": "0.9",
+      opacity: "0.28"
+    }));
+
+    // Stamped center label card on front of the newspaper bag for crisp bag count
+    svg.appendChild(createSvgEl("rect", {
+      x: "18.5",
+      y: "23",
+      width: "35",
+      height: "24.5",
+      rx: "2.5",
+      fill: stampBg,
+      stroke: stampStroke,
+      "stroke-width": "1.4",
+      "stroke-dasharray": rank <= 3 ? "none" : "2.5 1.5"
+    }));
+
+    const numText = createSvgEl("text", {
+      x: "36",
+      y: "32.5",
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+      fill: numCol,
+      "font-family": "'Fraunces', Georgia, serif",
+      "font-size": bags >= 100 ? "13.5" : "16",
+      "font-weight": "800"
+    });
+    numText.textContent = String(bags);
+    svg.appendChild(numText);
+
+    const unitText = createSvgEl("text", {
+      x: "36",
+      y: "43",
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+      fill: unitCol,
+      "font-family": "'Plus Jakarta Sans', sans-serif",
+      "font-size": "6.3",
+      "font-weight": "800",
+      "letter-spacing": "0.7"
+    });
+    unitText.textContent = "BAGS";
+    svg.appendChild(unitText);
+
+    wrap.appendChild(svg);
+    return wrap;
   }
 
   async function fetchLeaderboard() {
