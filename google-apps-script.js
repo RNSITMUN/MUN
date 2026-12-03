@@ -255,7 +255,7 @@ function handleBagSubmission(data) {
     sheet.getRange(1, 1, 1, canonicalHeaders.length).setValues([canonicalHeaders]).setFontWeight("bold").setBackground("#F4EFE6");
     headers = canonicalHeaders.slice();
   } else {
-    ["Branch", "Semester", "Email", "Daily Breakdown", "Geotag", "Heard From"].forEach(function (colName) {
+    ["Branch", "Semester", "Email", "Daily Breakdown", "Photo Drive Link", "Geotag", "Heard From"].forEach(function (colName) {
       if (headers.indexOf(colName) === -1) {
         headers.push(colName);
         sheet.getRange(1, headers.length).setValue(colName).setFontWeight("bold").setBackground("#F4EFE6");
@@ -480,6 +480,63 @@ function handleBagSubmission(data) {
       fileUrl: fileUrl
     }
   });
+}
+
+/**
+ * ONE-TIME RECOVERY HELPER (Run manually from Apps Script Editor if Photo Drive Link column had blank cells):
+ * Scans Kadalekayi_Parishe_2026_Uploads in Google Drive, matches files by <USN>_...,
+ * and restores clickable Photo Drive Links into any empty Photo Drive Link cells.
+ */
+function backfillMissingPhotoLinks() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(CONFIG.SUBMISSIONS_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return;
+
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function (h) {
+    return String(h).trim();
+  });
+  const usnColIdx = headers.indexOf("USN");
+  const photoColIdx = headers.indexOf("Photo Drive Link");
+  if (usnColIdx === -1 || photoColIdx === -1) {
+    throw new Error("Ensure 'USN' and 'Photo Drive Link' header names exist in Row 1 first.");
+  }
+
+  const driveFolder = getOrCreateUploadsFolder(CONFIG.DRIVE_FOLDER_NAME);
+  const filesByUsn = {};
+  const files = driveFolder.getFiles();
+  while (files.hasNext()) {
+    const file = files.next();
+    const parts = file.getName().split("_");
+    const fileUsn = (parts[0] || "").trim().toUpperCase();
+    if (!fileUsn) continue;
+    if (!filesByUsn[fileUsn]) filesByUsn[fileUsn] = [];
+    filesByUsn[fileUsn].push({
+      created: file.getDateCreated(),
+      dateLabel: formatIstDateLabel(file.getDateCreated()),
+      url: file.getUrl()
+    });
+  }
+
+  const rows = sheet.getDataRange().getValues();
+  let restoredCount = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const rowUsn = String(rows[i][usnColIdx] || "").trim().toUpperCase();
+    const existingPhoto = String(rows[i][photoColIdx] || "").trim();
+    if (!rowUsn || existingPhoto || !filesByUsn[rowUsn]) continue;
+
+    const entries = filesByUsn[rowUsn].slice().sort(function (a, b) {
+      return a.created.getTime() - b.created.getTime();
+    });
+    const combinedText = entries.map(function (item) {
+      return "[" + item.dateLabel + "] " + item.url;
+    }).join("\n");
+
+    applyClickableLinks(sheet.getRange(i + 1, photoColIdx + 1), combinedText);
+    restoredCount++;
+  }
+
+  Logger.log("Restored Photo Drive Link for " + restoredCount + " row(s).");
 }
 
 function formatIstDateKey(dateObj) {

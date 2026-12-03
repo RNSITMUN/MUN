@@ -637,6 +637,98 @@ a {
   transform: translateY(-1px);
 }
 
+.btn-get-cert-locked {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background-color: var(--color-bg-tint);
+  color: var(--color-muted);
+  border: 1.5px dashed var(--color-hairline-dark);
+  border-radius: 2px;
+  padding: 0.54rem 0.9rem;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 700;
+  opacity: 0.8;
+  cursor: not-allowed;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-get-cert-locked:hover {
+  background-color: #ECE1CD;
+  opacity: 0.92;
+}
+
+.cert-lock-svg {
+  flex-shrink: 0;
+  color: var(--color-peanut);
+}
+
+.cert-lock-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.14rem 0.42rem;
+  border-radius: 2px;
+  background-color: rgba(114, 68, 36, 0.11);
+  color: var(--color-peanut);
+}
+
+.cert-locked-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  background-color: #EAF2ED;
+  border: 1.5px solid var(--color-green);
+  border-radius: 4px;
+  padding: 0.85rem 1rem;
+  color: var(--color-ink);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.cert-locked-banner strong {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  color: var(--color-green);
+}
+
+.cert-thankyou-card {
+  background-color: #FCF6EA;
+  border: 1px dashed var(--color-hairline-dark);
+  border-radius: 4px;
+  padding: 0.9rem 1rem;
+}
+
+.cert-thankyou-eyebrow {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-terracotta);
+  margin-bottom: 0.28rem;
+}
+
+.cert-thankyou-heading {
+  font-family: var(--font-serif);
+  font-size: 1.06rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.3;
+  margin-bottom: 0.42rem;
+}
+
+.cert-thankyou-text {
+  font-size: 0.86rem;
+  color: var(--color-body);
+  line-height: 1.55;
+  margin: 0;
+}
+
 /* Mobile spacing overrides placed after base desktop rules so cascade applies cleanly */
 @media (max-width: 859px) {
   .section-hero {
@@ -676,6 +768,15 @@ a {
   .btn-submit-bags-hero {
     padding: 0.74rem 0.4rem;
     font-size: clamp(0.68rem, 3.05vw, 0.9rem);
+  }
+
+  .btn-get-cert-locked {
+    padding: 0.52rem 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .cert-lock-badge {
+    font-size: 0.6rem;
   }
 }
 

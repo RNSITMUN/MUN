@@ -1272,6 +1272,7 @@
   function initGuidelinesModal() {
     setupPeanutModal("btn-open-guidelines", "btn-close-guidelines", "guidelines-overlay", "Guidelines_Opened");
     setupPeanutModal("btn-open-aicte", "btn-close-aicte", "aicte-overlay", "AICTE_Info_Opened");
+    setupPeanutModal("btn-get-certificate", "btn-close-cert-status", "cert-status-overlay", "Certificate_Locked_Clicked");
   }
 
   function setupPeanutModal(openBtnId, closeBtnId, overlayId, analyticsEvent) {
@@ -1294,12 +1295,13 @@
         }
       } catch (err) { /* ignore */ }
 
+      const showDelayMs = triggerPeanut ? 220 : 0;
       setTimeout(() => {
         if (triggerPeanut) triggerPeanut.classList.remove("is-vibrating");
         overlay.removeAttribute("hidden");
         document.body.style.overflow = "hidden";
         if (analyticsEvent) trackEvent(analyticsEvent);
-      }, 220);
+      }, showDelayMs);
     };
 
     const closeModal = () => {
