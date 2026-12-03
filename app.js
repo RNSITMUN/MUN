@@ -49,6 +49,10 @@
   let usnCheckTimer = null;
   let lastCheckedUsn = "";
   let usnCheckSeq = 0;
+  let leaderboardEntries = [];
+  let leaderboardHighlightUsns = new Set();
+  let leaderboardPollTimer = null;
+  let leaderboardFetchInFlight = false;
   let boothPhotoName = "";
   let boothGeotagText = "";
   let camStream = null;
@@ -141,6 +145,7 @@
     initRegistration();
     initPhotoBooth();
     initGuidelinesModal();
+    initLeaderboard();
     checkUrlRoute();
     initInteractivePeanuts();
   });
@@ -1248,6 +1253,27 @@
           bagCount: bagCount,
           semester: semester
         });
+
+        const totalSubmittedBags = Number((response.data && response.data.totalBags) || bagCount);
+        const serverEntries = response.data && Array.isArray(response.data.leaderboard) ? response.data.leaderboard : null;
+        if (serverEntries) {
+          applyServerLeaderboard(serverEntries);
+        }
+        if (totalSubmittedBags >= 30) {
+          leaderboardHighlightUsns.add(usn);
+          upsertLocalLeaderboardEntry({
+            usn,
+            fullName,
+            branch: department,
+            bags: totalSubmittedBags,
+            timestampMs: Date.now()
+          });
+          const viewLbBtn = document.getElementById("btn-success-view-lb");
+          if (viewLbBtn) viewLbBtn.removeAttribute("hidden");
+        } else {
+          renderLeaderboard();
+        }
+
         const successMsgEl = boothSuccessView ? boothSuccessView.querySelector("p") : null;
         if (successMsgEl && response.data && response.data.totalBags > bagCount) {
           successMsgEl.textContent = `Thank you! Added ${bagCount} bags today (Total across days: ${response.data.totalBags} bags). Saved for manual verification by RNSIT MUNSoc.`;
@@ -1273,6 +1299,249 @@
     setupPeanutModal("btn-open-guidelines", "btn-close-guidelines", "guidelines-overlay", "Guidelines_Opened");
     setupPeanutModal("btn-open-aicte", "btn-close-aicte", "aicte-overlay", "AICTE_Info_Opened");
     setupPeanutModal("btn-get-certificate", "btn-close-cert-status", "cert-status-overlay", "Certificate_Locked_Clicked");
+  }
+
+  // --- 2C. LIVE 30+ BAGS CHAMPIONS LEADERBOARD ---
+  function sortLeaderboardEntries(list) {
+    return list.slice().sort((a, b) => {
+      if (b.bags !== a.bags) return b.bags - a.bags;
+      return (a.timestampMs || 0) - (b.timestampMs || 0);
+    });
+  }
+
+  function applyServerLeaderboard(entries) {
+    const serverUsns = new Set();
+    const cleaned = [];
+    (entries || []).forEach(item => {
+      const bags = parseInt(item.bags, 10);
+      if (isNaN(bags) || bags < 30) return;
+      const usn = String(item.usn || "").trim().toUpperCase();
+      serverUsns.add(usn);
+      cleaned.push({
+        usn,
+        fullName: String(item.fullName || usn).trim(),
+        branch: String(item.branch || "").trim(),
+        bags,
+        timestampMs: Number(item.timestampMs) || 0
+      });
+    });
+
+    // Preserve any fresh local 30+ submission not yet returned by backend
+    leaderboardEntries.forEach(localItem => {
+      if (localItem.usn && leaderboardHighlightUsns.has(localItem.usn) && !serverUsns.has(localItem.usn)) {
+        cleaned.push(localItem);
+      }
+    });
+
+    leaderboardEntries = sortLeaderboardEntries(cleaned);
+    updateLeaderboardBadge();
+    renderLeaderboard();
+  }
+
+  function upsertLocalLeaderboardEntry(entry) {
+    if (!entry || entry.bags < 30) return;
+    const usn = String(entry.usn || "").trim().toUpperCase();
+    const filtered = leaderboardEntries.filter(item => item.usn !== usn);
+    filtered.push({
+      usn,
+      fullName: String(entry.fullName || usn).trim(),
+      branch: String(entry.branch || "").trim(),
+      bags: entry.bags,
+      timestampMs: entry.timestampMs || Date.now()
+    });
+    leaderboardEntries = sortLeaderboardEntries(filtered);
+    updateLeaderboardBadge();
+    renderLeaderboard();
+  }
+
+  function updateLeaderboardBadge() {
+    const countEl = document.getElementById("nav-lb-count");
+    if (!countEl) return;
+    if (leaderboardEntries.length > 0) {
+      countEl.textContent = String(leaderboardEntries.length);
+      countEl.removeAttribute("hidden");
+    } else {
+      countEl.setAttribute("hidden", "true");
+    }
+  }
+
+  function renderLeaderboard() {
+    const bodyEl = document.getElementById("leaderboard-body");
+    const champChip = document.getElementById("lb-stat-champions");
+    if (!bodyEl) return;
+
+    const totalChampions = leaderboardEntries.length;
+
+    if (champChip) {
+      champChip.textContent = `${totalChampions} ${totalChampions === 1 ? "Champion" : "Champions"}`;
+    }
+
+    bodyEl.textContent = "";
+
+    if (totalChampions === 0) {
+      const emptyBox = document.createElement("div");
+      emptyBox.className = "lb-empty-state";
+
+      const title = document.createElement("h4");
+      title.className = "lb-empty-title";
+      title.textContent = "First 30+ Champion Spot Awaits!";
+
+      const desc = document.createElement("p");
+      desc.className = "lb-empty-desc";
+      desc.textContent = "Craft 30 or more sturdy newspaper bags (from Bags Made total) and submit your photo to claim Rank #1 on the live Kadalekayi Parishe Honour Roll.";
+
+      emptyBox.appendChild(title);
+      emptyBox.appendChild(desc);
+      bodyEl.appendChild(emptyBox);
+      return;
+    }
+
+    const listEl = document.createElement("div");
+    listEl.className = "lb-podium-list";
+
+    leaderboardEntries.forEach((entry, index) => {
+      const rank = index + 1;
+      const isYou = entry.usn && leaderboardHighlightUsns.has(entry.usn);
+
+      const card = document.createElement("div");
+      card.className = "lb-card";
+      if (rank <= 3) card.classList.add(`lb-rank-${rank}`);
+      if (isYou) card.classList.add("lb-row-you");
+
+      const rankSeal = document.createElement("span");
+      rankSeal.className = "lb-rank-seal";
+      rankSeal.textContent = `#${rank}`;
+
+      const personCol = document.createElement("div");
+      personCol.className = "lb-person-col";
+
+      const nameRow = document.createElement("div");
+      nameRow.className = "lb-name-row";
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "lb-name";
+      nameSpan.textContent = entry.fullName || entry.usn;
+      nameRow.appendChild(nameSpan);
+
+      if (isYou) {
+        const youBadge = document.createElement("span");
+        youBadge.className = "lb-you-pill";
+        youBadge.textContent = "Live";
+        nameRow.appendChild(youBadge);
+      }
+
+      const metaRow = document.createElement("span");
+      metaRow.className = "lb-meta-row";
+      const metaParts = [];
+      if (entry.branch) metaParts.push(entry.branch);
+      if (entry.usn) metaParts.push(entry.usn);
+      metaRow.textContent = metaParts.join(" • ");
+
+      personCol.appendChild(nameRow);
+      personCol.appendChild(metaRow);
+
+      const bagsBadge = document.createElement("div");
+      bagsBadge.className = "lb-bags-badge";
+
+      const bagsNum = document.createElement("span");
+      bagsNum.className = "lb-bags-num";
+      bagsNum.textContent = String(entry.bags);
+
+      const bagsUnit = document.createElement("span");
+      bagsUnit.className = "lb-bags-unit";
+      bagsUnit.textContent = "bags";
+
+      bagsBadge.appendChild(bagsNum);
+      bagsBadge.appendChild(bagsUnit);
+
+      card.appendChild(rankSeal);
+      card.appendChild(personCol);
+      card.appendChild(bagsBadge);
+      listEl.appendChild(card);
+    });
+
+    bodyEl.appendChild(listEl);
+  }
+
+  async function fetchLeaderboard() {
+    if (leaderboardFetchInFlight) return;
+    leaderboardFetchInFlight = true;
+    const statusEl = document.getElementById("lb-live-status");
+
+    try {
+      const response = await sendToBackend({ action: "get_leaderboard" });
+      if (response && response.status === "success" && Array.isArray(response.entries)) {
+        applyServerLeaderboard(response.entries);
+        if (statusEl) {
+          const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+          statusEl.textContent = `Live • Updated ${nowTime}`;
+        }
+      }
+    } catch (err) {
+      if (statusEl && leaderboardEntries.length === 0) {
+        statusEl.textContent = "Live sync ready";
+      }
+    } finally {
+      leaderboardFetchInFlight = false;
+    }
+  }
+
+  function initLeaderboard() {
+    const openBtn = document.getElementById("btn-open-leaderboard");
+    const closeBtn = document.getElementById("btn-close-leaderboard");
+    const overlay = document.getElementById("leaderboard-overlay");
+    const successViewBtn = document.getElementById("btn-success-view-lb");
+
+    if (!openBtn || !closeBtn || !overlay) return;
+
+    const openLbModal = () => {
+      renderLeaderboard();
+      overlay.removeAttribute("hidden");
+      document.body.style.overflow = "hidden";
+      trackEvent("Leaderboard_Opened", { champions: leaderboardEntries.length });
+      fetchLeaderboard();
+
+      clearInterval(leaderboardPollTimer);
+      leaderboardPollTimer = setInterval(() => {
+        if (!overlay.hasAttribute("hidden")) {
+          fetchLeaderboard();
+        }
+      }, 15000);
+    };
+
+    const closeLbModal = () => {
+      clearInterval(leaderboardPollTimer);
+      leaderboardPollTimer = null;
+      closeBtn.classList.add("is-vibrating");
+      setTimeout(() => {
+        closeBtn.classList.remove("is-vibrating");
+        overlay.setAttribute("hidden", "true");
+        document.body.style.overflow = "";
+      }, 180);
+    };
+
+    openBtn.addEventListener("click", openLbModal);
+    closeBtn.addEventListener("click", closeLbModal);
+
+    if (successViewBtn) {
+      successViewBtn.addEventListener("click", () => {
+        closeBoothModal();
+        openLbModal();
+      });
+    }
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) closeLbModal();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !overlay.hasAttribute("hidden")) {
+        closeLbModal();
+      }
+    });
+
+    // Quiet initial fetch so navbar count stays live on load
+    fetchLeaderboard();
   }
 
   function setupPeanutModal(openBtnId, closeBtnId, overlayId, analyticsEvent) {
@@ -1350,6 +1619,15 @@
     // Instant offline/fallback simulation mode
     console.info("Simulating backend response for demo/testing.", payload);
     await new Promise(resolve => setTimeout(resolve, 600));
+
+    if (payload.action === "get_leaderboard") {
+      return {
+        status: "success",
+        minBags: 30,
+        entries: leaderboardEntries,
+        totalChampions: leaderboardEntries.length
+      };
+    }
 
     if (payload.action === "check_registration") {
       return {

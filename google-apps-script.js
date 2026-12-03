@@ -23,13 +23,17 @@
 const CONFIG = {
   REGISTRATION_SHEET: "Registration",
   SUBMISSIONS_SHEET: "Submissions",
-  DRIVE_FOLDER_NAME: "Kadalekayi_Parishe_2026_Uploads"
+  DRIVE_FOLDER_NAME: "Kadalekayi_Parishe_2026_Uploads",
+  LEADERBOARD_MIN_BAGS: 30
 };
 
 /**
  * Health check & status endpoint (GET)
  */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === "leaderboard") {
+    return handleGetLeaderboard();
+  }
   return createJsonResponse({
     status: "success",
     message: "RNSIT MUNSoc - Kadalekayi Parishe 2026 Backend is active.",
@@ -67,10 +71,12 @@ function doPost(e) {
       return handleBagSubmission(payload);
     } else if (action === "check_registration") {
       return handleCheckRegistration(payload);
+    } else if (action === "get_leaderboard") {
+      return handleGetLeaderboard();
     } else {
       return createJsonResponse({
         status: "error",
-        message: "Invalid action specified. Supported: register, submit_bags, check_registration"
+        message: "Invalid action specified. Supported: register, submit_bags, check_registration, get_leaderboard"
       }, 400);
     }
 
@@ -463,6 +469,8 @@ function handleBagSubmission(data) {
     }
   });
 
+  const leaderboardSnapshot = buildLeaderboardData(sheet);
+
   return createJsonResponse({
     status: "success",
     message: totalBags > bagCount
@@ -477,8 +485,82 @@ function handleBagSubmission(data) {
       bagCount: bagCount,
       totalBags: totalBags,
       dateLabel: todayLabel,
-      fileUrl: fileUrl
+      fileUrl: fileUrl,
+      leaderboard: leaderboardSnapshot.entries
     }
+  });
+}
+
+/**
+ * 3. LIVE LEADERBOARD HANDLER (30+ BAGS FROM "Bags Made" COLUMN ONLY)
+ */
+function buildLeaderboardData(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { entries: [], totalChampions: 0, totalBags30Plus: 0, updatedAt: new Date().toISOString() };
+  }
+
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  const bagsColIdx = headers.indexOf("bags made");
+  if (bagsColIdx === -1) {
+    return { entries: [], totalChampions: 0, totalBags30Plus: 0, updatedAt: new Date().toISOString() };
+  }
+
+  const nameColIdx = headers.indexOf("full name") !== -1 ? headers.indexOf("full name") : 1;
+  const usnColIdx = headers.indexOf("usn") !== -1 ? headers.indexOf("usn") : 2;
+  const branchColIdx = headers.indexOf("branch") !== -1 ? headers.indexOf("branch") : (headers.indexOf("department") !== -1 ? headers.indexOf("department") : 3);
+  const tsColIdx = headers.indexOf("timestamp") !== -1 ? headers.indexOf("timestamp") : 0;
+
+  const entries = [];
+  let totalBags30Plus = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const bagsVal = parseInt(rows[i][bagsColIdx], 10);
+    if (isNaN(bagsVal) || bagsVal < CONFIG.LEADERBOARD_MIN_BAGS) continue;
+
+    const fullName = String(rows[i][nameColIdx] || "").trim();
+    const usn = String(rows[i][usnColIdx] || "").trim().toUpperCase();
+    const branch = String(rows[i][branchColIdx] || "").trim();
+    const tsVal = rows[i][tsColIdx];
+    const timestampMs = tsVal instanceof Date ? tsVal.getTime() : i;
+
+    if (!fullName && !usn) continue;
+
+    totalBags30Plus += bagsVal;
+    entries.push({
+      usn: usn,
+      fullName: fullName || usn,
+      branch: branch,
+      bags: bagsVal,
+      timestampMs: timestampMs
+    });
+  }
+
+  entries.sort(function (a, b) {
+    if (b.bags !== a.bags) return b.bags - a.bags;
+    return a.timestampMs - b.timestampMs;
+  });
+
+  return {
+    entries: entries,
+    totalChampions: entries.length,
+    totalBags30Plus: totalBags30Plus,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function handleGetLeaderboard() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(CONFIG.SUBMISSIONS_SHEET);
+  const snapshot = buildLeaderboardData(sheet);
+
+  return createJsonResponse({
+    status: "success",
+    minBags: CONFIG.LEADERBOARD_MIN_BAGS,
+    entries: snapshot.entries,
+    totalChampions: snapshot.totalChampions,
+    totalBags30Plus: snapshot.totalBags30Plus,
+    updatedAt: snapshot.updatedAt
   });
 }
 
