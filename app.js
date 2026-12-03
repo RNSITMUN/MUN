@@ -26,7 +26,6 @@
       "CSE (DS)": "Wednesday, Dec 2nd",
       "CSE (Cyber Security)": "Wednesday, Dec 2nd",
       "AI&DS": "Wednesday, Dec 2nd",
-      "MBA": "Wednesday, Dec 2nd",
       "CSE": "Thursday, Dec 3rd",
       "CIVIL": "Thursday, Dec 3rd",
       "MCA": "Thursday, Dec 3rd",
@@ -35,7 +34,8 @@
       "ECE": "Friday, Dec 4th",
       "VLSI - Design and Technology": "Friday, Dec 4th",
       "MECH": "Friday, Dec 4th",
-      "EEE": "Friday, Dec 4th"
+      "EEE": "Friday, Dec 4th",
+      "MBA": "Friday, Dec 4th"
     }
   };
 
