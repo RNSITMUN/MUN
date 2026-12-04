@@ -64,16 +64,18 @@
   let camFacingMode = "environment";
   let gpsWatchId = null;
   let reverseGeocodeAcc = Infinity;
+  let reverseGeocodePromise = null;
   let mapTileState = { img: null, ready: false, fracX: 0.5, fracY: 0.5, key: "" };
   let gpsState = {
     locked: false,
     denied: false,
+    addressResolved: false,
     lat: null,
     lng: null,
     accuracy: null,
-    titleLine: "Bengaluru, Karnataka, India",
-    streetLine: "Kadalekayi Parishe • RNSIT Campus",
-    address: "Bengaluru, Karnataka, India"
+    titleLine: "Acquiring location...",
+    streetLine: "Waiting for GPS address...",
+    address: ""
   };
 
   // DOM Elements (resolved on DOMContentLoaded)
@@ -639,7 +641,9 @@
     }
 
     gpsState.denied = false;
+    gpsState.addressResolved = false;
     reverseGeocodeAcc = Infinity;
+    reverseGeocodePromise = null;
     updateGpsUi("searching", "Acquiring high-accuracy GPS fix...", "Locating GPS...");
 
     const onSuccess = (pos) => {
@@ -657,6 +661,11 @@
       gpsState.lng = longitude;
       gpsState.accuracy = acc;
 
+      if (!gpsState.addressResolved) {
+        gpsState.titleLine = "Resolving street address...";
+        gpsState.streetLine = `${formatCoord(latitude, "N", "S")}, ${formatCoord(longitude, "E", "W")}`;
+      }
+
       const coordText = `${formatCoord(latitude, "N", "S")}  ${formatCoord(longitude, "E", "W")}  (±${acc}m)`;
       const statusMsg = acc <= 35
         ? `High-Accuracy GPS Locked (±${acc}m)`
@@ -665,9 +674,9 @@
 
       preloadMapTile(latitude, longitude);
 
-      if (acc < reverseGeocodeAcc - 15 || reverseGeocodeAcc === Infinity) {
+      if (!gpsState.addressResolved || acc < reverseGeocodeAcc - 15) {
         reverseGeocodeAcc = acc;
-        fetchReverseGeocode(latitude, longitude);
+        reverseGeocodePromise = fetchReverseGeocode(latitude, longitude);
       }
     };
 
@@ -729,49 +738,106 @@
     img.src = `https://tile.openstreetmap.org/${tileKey}.png`;
   }
 
-  async function fetchReverseGeocode(lat, lng) {
+  async function fetchJsonWithTimeout(url, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timer);
-      if (!res.ok) return;
-      const data = await res.json();
-      const addr = data && data.address ? data.address : {};
-
-      const areaParts = [
-        addr.suburb || addr.neighbourhood || addr.quarter || addr.village,
-        addr.city || addr.town || addr.county || "Bengaluru",
-        addr.state || "Karnataka"
-      ].filter(Boolean);
-      const pinCode = addr.postcode ? ` ${addr.postcode}` : "";
-
-      if (areaParts.length > 0) {
-        gpsState.titleLine = `${areaParts.slice(0, 3).join(", ")}${pinCode}`;
-      }
-
-      const detailParts = [
-        addr.amenity || addr.building || addr.college || addr.university,
-        addr.road || addr.residential,
-        addr.suburb || addr.neighbourhood,
-        addr.country || "India"
-      ].filter((val, idx, arr) => val && arr.indexOf(val) === idx);
-
-      if (detailParts.length > 0) {
-        gpsState.streetLine = detailParts.join(", ");
-      }
-
-      gpsState.address = `${gpsState.streetLine} • ${gpsState.titleLine}`;
-
-      if (gpsState.locked) {
-        const coordText = `${formatCoord(gpsState.lat, "N", "S")}  ${formatCoord(gpsState.lng, "E", "W")}  (±${gpsState.accuracy}m)`;
-        updateGpsUi("locked", camGpsStatus ? camGpsStatus.textContent : "GPS Locked", coordText);
-      }
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return null;
+      return await res.json();
     } catch (e) {
-      // Fallback lines stay populated
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function fetchReverseGeocode(lat, lng) {
+    let resolved = false;
+
+    // 1. Primary: OpenStreetMap Nominatim (zoom=21 + layer=poi,address catches buildings, blocks & POIs)
+    const osmData = await fetchJsonWithTimeout(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=21&layer=poi,address&addressdetails=1&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
+      6000
+    );
+
+    if (osmData && osmData.address) {
+      const addr = osmData.address;
+      const neighbourhood = addr.neighbourhood || addr.quarter || "";
+      const suburb = addr.suburb || addr.village || "";
+      const locality = neighbourhood || suburb;
+      const city = addr.city || addr.town || addr.county || "";
+      const state = addr.state || "";
+      const pinCode = addr.postcode ? ` ${addr.postcode}` : "";
+      const road = addr.road || addr.residential || "";
+
+      const addrLandmark = addr.building || addr.office || addr.shop || addr.club || addr.amenity || addr.college || addr.university || addr.leisure || "";
+      const fallbackPoiName = osmData.name && osmData.name !== road && osmData.name !== locality && osmData.name !== suburb && osmData.name !== city
+        ? osmData.name
+        : "";
+      const landmark = addrLandmark || fallbackPoiName;
+
+      if (landmark) {
+        gpsState.titleLine = city ? `${landmark}, ${city}` : landmark;
+        const detailParts = [
+          road,
+          locality,
+          suburb,
+          `${state}${pinCode}`.trim(),
+          addr.country || ""
+        ].filter((val, idx, arr) => val && arr.indexOf(val) === idx);
+        gpsState.streetLine = detailParts.join(", ") || `${formatCoord(lat, "N", "S")}, ${formatCoord(lng, "E", "W")}`;
+        resolved = true;
+      } else {
+        const areaParts = [locality, city, state].filter(Boolean);
+        if (areaParts.length > 0) {
+          gpsState.titleLine = `${areaParts.slice(0, 3).join(", ")}${pinCode}`;
+          const detailParts = [road, suburb || locality, addr.country || ""].filter((val, idx, arr) => val && arr.indexOf(val) === idx);
+          gpsState.streetLine = detailParts.join(", ") || `${formatCoord(lat, "N", "S")}, ${formatCoord(lng, "E", "W")}`;
+          resolved = true;
+        }
+      }
+    }
+
+    // 2. Fallback: BigDataCloud CORS reverse geocoder if Nominatim fails or throttles
+    if (!resolved) {
+      const bdcData = await fetchJsonWithTimeout(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=en`,
+        4500
+      );
+      if (bdcData) {
+        const areaParts = [
+          bdcData.locality || "",
+          bdcData.city || "",
+          bdcData.principalSubdivision || ""
+        ].filter((val, idx, arr) => val && arr.indexOf(val) === idx);
+
+        if (areaParts.length > 0) {
+          const pin = bdcData.postcode ? ` ${bdcData.postcode}` : "";
+          gpsState.titleLine = `${areaParts.slice(0, 3).join(", ")}${pin}`;
+          const infoNames = (bdcData.localityInfo && Array.isArray(bdcData.localityInfo.informative))
+            ? bdcData.localityInfo.informative.map(x => x && x.name).filter(Boolean).slice(-2)
+            : [];
+          const streetParts = [...infoNames, bdcData.countryName || ""].filter((val, idx, arr) => val && arr.indexOf(val) === idx);
+          gpsState.streetLine = streetParts.join(", ") || `${formatCoord(lat, "N", "S")}, ${formatCoord(lng, "E", "W")}`;
+          resolved = true;
+        }
+      }
+    }
+
+    if (resolved) {
+      gpsState.addressResolved = true;
+    } else {
+      reverseGeocodeAcc = Infinity; // retry on next GPS fix
+      gpsState.titleLine = `GPS Location (±${gpsState.accuracy || 0}m)`;
+      gpsState.streetLine = `${formatCoord(lat, "N", "S")}, ${formatCoord(lng, "E", "W")}`;
+    }
+
+    gpsState.address = `${gpsState.streetLine} • ${gpsState.titleLine}`;
+
+    if (gpsState.locked) {
+      const coordText = `${formatCoord(gpsState.lat, "N", "S")}  ${formatCoord(gpsState.lng, "E", "W")}  (±${gpsState.accuracy}m)`;
+      updateGpsUi("locked", camGpsStatus ? camGpsStatus.textContent : "GPS Locked", coordText);
     }
   }
 
@@ -925,7 +991,7 @@
     return lines;
   }
 
-  function captureGeotagPhoto() {
+  async function captureGeotagPhoto() {
     clearInputError("booth-photo");
 
     if (!geotagVideo || !geotagVideo.videoWidth || !geotagVideo.videoHeight) {
@@ -950,6 +1016,28 @@
     const outW = Math.round(srcW * scale);
     const outH = Math.round(srcH * scale);
 
+    // Freeze current video frame immediately so pose doesn't blur if address lookup finishes shortly after tap
+    const freezeCanvas = document.createElement("canvas");
+    freezeCanvas.width = outW;
+    freezeCanvas.height = outH;
+    freezeCanvas.getContext("2d").drawImage(geotagVideo, 0, 0, outW, outH);
+
+    if (!gpsState.addressResolved && gpsState.lat !== null && gpsState.lng !== null) {
+      if (btnCaptureCam) {
+        btnCaptureCam.disabled = true;
+        btnCaptureCam.textContent = "Resolving address...";
+      }
+      try {
+        const lookup = reverseGeocodePromise || fetchReverseGeocode(gpsState.lat, gpsState.lng);
+        await Promise.race([lookup, new Promise(resolve => setTimeout(resolve, 2500))]);
+      } finally {
+        if (btnCaptureCam) {
+          btnCaptureCam.disabled = false;
+          btnCaptureCam.textContent = "Capture Photo";
+        }
+      }
+    }
+
     const canvas = document.createElement("canvas");
     canvas.width = outW;
     canvas.height = outH;
@@ -958,8 +1046,8 @@
     const usnVal = boothUsnInput ? boothUsnInput.value.trim().toUpperCase() : "";
 
     const renderStampFrame = () => {
-      // Draw upright un-mirrored camera frame so stamped paper bags stay readable
-      ctx.drawImage(geotagVideo, 0, 0, outW, outH);
+      // Draw upright frozen camera frame so stamped paper bags stay readable
+      ctx.drawImage(freezeCanvas, 0, 0, outW, outH);
 
       // Floating Authentic GPS Map Camera Card
       const margin = Math.max(12, Math.round(outW * 0.02));
