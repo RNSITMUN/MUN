@@ -932,6 +932,35 @@ a {
   border: 1px solid var(--color-hairline-dark);
 }
 
+.btn-lb-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.52rem;
+  border-radius: 3px;
+  background-color: #FFFDF9;
+  color: var(--color-green);
+  border: 1px solid rgba(39, 71, 51, 0.45);
+  cursor: pointer;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-lb-refresh:hover:not(:disabled) {
+  background-color: #EAF2ED;
+}
+
+.btn-lb-refresh:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.btn-lb-refresh.is-spinning svg {
+  animation: spin 0.8s linear infinite;
+}
+
 .lb-stat-chip-green {
   background-color: #EAF2ED;
   color: var(--color-green);

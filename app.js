@@ -16,7 +16,10 @@
 
     ALLOWED_SEMESTERS: ["1", "3", "5", "7"],
     MIN_BAG_COUNT: 3,
-    MAX_FILE_SIZE_MB: 10,
+    MAX_FILE_SIZE_MB: 15,
+    IMAGE_MAX_DIM: 1280,
+    IMAGE_JPEG_QUALITY: 0.84,
+    BACKEND_TIMEOUT_MS: 35000,
     STORAGE_KEYS: {
       REGISTERED_USNS: "rnsit_munsoc_parishe_reg_usns",
       SUBMITTED_USNS: "rnsit_munsoc_parishe_sub_usns"
@@ -46,13 +49,15 @@
   // State
   let boothPhotoBase64 = null;
   let regUsnLocked = false;
+  let regSubmitting = false;
+  let boothSubmitting = false;
   let usnCheckTimer = null;
   let lastCheckedUsn = "";
   let usnCheckSeq = 0;
   let leaderboardEntries = [];
   let leaderboardHighlightUsns = new Set();
-  let leaderboardPollTimer = null;
   let leaderboardFetchInFlight = false;
+  let lastLeaderboardFetchMs = 0;
   let boothPhotoName = "";
   let boothGeotagText = "";
   let camStream = null;
@@ -253,10 +258,13 @@
     lastCheckedUsn = usn;
     const seq = ++usnCheckSeq;
 
-    // Fast path if already stored on this device
-    const localRegistered = getStoredUSNs(CONFIG.STORAGE_KEYS.REGISTERED_USNS);
-    if (localRegistered.includes(usn)) {
-      setRegistrationLockState(true, { usn });
+    // Only pre-lock from device storage when offline/demo backend is active
+    if (!isLiveBackendConfigured()) {
+      const localRegistered = getStoredUSNs(CONFIG.STORAGE_KEYS.REGISTERED_USNS);
+      if (localRegistered.includes(usn)) {
+        setRegistrationLockState(true, { usn });
+      }
+      return;
     }
 
     try {
@@ -271,11 +279,12 @@
           fullName: response.fullName || "",
           department: response.department || ""
         });
-      } else if (response && response.status === "success" && response.registered === false && !localRegistered.includes(usn)) {
+      } else if (response && response.status === "success" && response.registered === false) {
+        removeStoredUSN(CONFIG.STORAGE_KEYS.REGISTERED_USNS, usn);
         if (regUsnLocked) setRegistrationLockState(false);
       }
     } catch (err) {
-      // Network/transient failure leaves form usable for normal submission
+      // Transient check failure leaves form open for normal registration
     }
   }
 
@@ -332,6 +341,7 @@
   }
 
   async function handleRegistrationSubmit() {
+    if (regSubmitting || regUsnLocked) return;
     hideAlert(regAlert);
     clearAllErrors(regForm);
 
@@ -395,11 +405,13 @@
 
     if (hasErrors) return;
 
-    // Device-level duplicate check
-    const registeredUSNs = getStoredUSNs(CONFIG.STORAGE_KEYS.REGISTERED_USNS);
-    if (registeredUSNs.includes(usn)) {
-      setRegistrationLockState(true, { usn });
-      return;
+    // Only block from localStorage when running offline/demo without a live Google Sheet backend
+    if (!isLiveBackendConfigured()) {
+      const registeredUSNs = getStoredUSNs(CONFIG.STORAGE_KEYS.REGISTERED_USNS);
+      if (registeredUSNs.includes(usn)) {
+        setRegistrationLockState(true, { usn });
+        return;
+      }
     }
 
     const payload = {
@@ -412,10 +424,16 @@
       phone
     };
 
+    regSubmitting = true;
     setButtonLoading(submitRegBtn, true, "Registering...");
 
     try {
-      const response = await sendToBackend(payload);
+      const response = await sendToBackend(payload, {
+        maxRetries: 2,
+        onRetry: (attempt) => {
+          updateButtonLoadingLabel(submitRegBtn, `Retrying (${attempt}/2)...`);
+        }
+      });
 
       if (response.status === "success") {
         saveStoredUSN(CONFIG.STORAGE_KEYS.REGISTERED_USNS, usn);
@@ -442,9 +460,10 @@
         showAlert(regAlert, "error", response.message || "Failed to register. Please try again.");
       }
     } catch (err) {
-      showAlert(regAlert, "error", "Network error. Please check your internet connection.");
+      showAlert(regAlert, "error", "High traffic or weak connection. Please tap Confirm Registration again.");
       console.error("Registration error:", err);
     } finally {
+      regSubmitting = false;
       setButtonLoading(submitRegBtn, false);
       if (regUsnLocked && submitRegBtn) {
         submitRegBtn.disabled = true;
@@ -1125,7 +1144,51 @@
     clearInputError("booth-photo");
   }
 
-  function handleBoothFile(file) {
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+
+      img.onload = () => {
+        try {
+          const maxDim = CONFIG.IMAGE_MAX_DIM || 1280;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const outW = Math.max(1, Math.round(img.width * scale));
+          const outH = Math.max(1, Math.round(img.height * scale));
+
+          const canvas = document.createElement("canvas");
+          canvas.width = outW;
+          canvas.height = outH;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(0, 0, outW, outH);
+          ctx.drawImage(img, 0, 0, outW, outH);
+
+          const compressedDataUrl = canvas.toDataURL("image/jpeg", CONFIG.IMAGE_JPEG_QUALITY || 0.84);
+          URL.revokeObjectURL(objectUrl);
+          resolve(compressedDataUrl);
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("Image decode failed"));
+      };
+
+      img.src = objectUrl;
+    });
+  }
+
+  function estimateDataUrlKb(dataUrl) {
+    const commaIdx = dataUrl.indexOf(",");
+    const base64Len = commaIdx !== -1 ? dataUrl.length - commaIdx - 1 : dataUrl.length;
+    return Math.max(1, Math.round((base64Len * 3) / 4 / 1024));
+  }
+
+  async function handleBoothFile(file) {
     clearInputError("booth-photo");
 
     if (!file.type.match(/^image\//)) {
@@ -1139,17 +1202,32 @@
       return;
     }
 
-    boothPhotoName = file.name;
+    const cleanBase = file.name.replace(/\.[^.]+$/, "");
+    boothPhotoName = `${cleanBase || "BagPhoto"}.jpg`;
     boothGeotagText = "Uploaded File";
-    const reader = new FileReader();
-    reader.onload = function (e) {
-      boothPhotoBase64 = e.target.result;
-      showPhotoPreview(boothPhotoBase64, file.name, "Uploaded photo ready");
-    };
-    reader.readAsDataURL(file);
+
+    try {
+      const compressedDataUrl = await compressImageFile(file);
+      boothPhotoBase64 = compressedDataUrl;
+      const sizeKb = estimateDataUrlKb(compressedDataUrl);
+      showPhotoPreview(boothPhotoBase64, boothPhotoName, `Compressed & ready (${sizeKb} KB)`);
+    } catch (err) {
+      // Fallback to raw DataURL only if image is small (< 2 MB) and canvas couldn't decode
+      if (file.size <= 2 * 1024 * 1024) {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          boothPhotoBase64 = e.target.result;
+          showPhotoPreview(boothPhotoBase64, file.name, "Uploaded photo ready");
+        };
+        reader.readAsDataURL(file);
+      } else {
+        showInputError("booth-photo", "Could not process this image format. Please use Geotag Camera or choose a JPG/PNG photo.");
+      }
+    }
   }
 
   async function handleBoothSubmit() {
+    if (boothSubmitting) return;
     hideAlert(boothAlert);
     clearAllErrors(formBooth);
 
@@ -1220,10 +1298,12 @@
 
     const todayKey = getLocalDateKey();
     const dailySubmissionKey = `${usn}_${todayKey}`;
-    const submittedEntries = getStoredUSNs(CONFIG.STORAGE_KEYS.SUBMITTED_USNS);
-    if (submittedEntries.includes(dailySubmissionKey)) {
-      showAlert(boothAlert, "error", `Submission for USN ${usn} has already been recorded today (${todayKey}). Come back on another event day to submit more bags!`);
-      return;
+    if (!isLiveBackendConfigured()) {
+      const submittedEntries = getStoredUSNs(CONFIG.STORAGE_KEYS.SUBMITTED_USNS);
+      if (submittedEntries.includes(dailySubmissionKey)) {
+        showAlert(boothAlert, "error", `Submission for USN ${usn} has already been recorded today (${todayKey}). Come back on another event day to submit more bags!`);
+        return;
+      }
     }
 
     const hearAbout = hearChoice === "Other" ? `Other: ${hearOther}` : hearChoice;
@@ -1242,10 +1322,16 @@
       fileName: boothPhotoName || `Bags_${usn}.jpg`
     };
 
-    setButtonLoading(submitBoothBtn, true, "Submitting...");
+    boothSubmitting = true;
+    setButtonLoading(submitBoothBtn, true, "Uploading & Saving...");
 
     try {
-      const response = await sendToBackend(payload);
+      const response = await sendToBackend(payload, {
+        maxRetries: 2,
+        onRetry: (attempt) => {
+          updateButtonLoadingLabel(submitBoothBtn, `Retrying (${attempt}/2)...`);
+        }
+      });
       if (response.status === "success") {
         saveStoredUSN(CONFIG.STORAGE_KEYS.SUBMITTED_USNS, dailySubmissionKey);
         trackEvent("Bags_Verified_Success", {
@@ -1258,6 +1344,7 @@
         const serverEntries = response.data && Array.isArray(response.data.leaderboard) ? response.data.leaderboard : null;
         if (serverEntries) {
           applyServerLeaderboard(serverEntries);
+          lastLeaderboardFetchMs = Date.now();
         }
         if (totalSubmittedBags >= 30) {
           leaderboardHighlightUsns.add(usn);
@@ -1287,9 +1374,10 @@
         showAlert(boothAlert, "error", response.message || "Failed to submit. Please try again.");
       }
     } catch (err) {
-      showAlert(boothAlert, "error", "Network error while uploading photo. Please try again.");
+      showAlert(boothAlert, "error", "High traffic or slow network. Please tap Submit for Verification again.");
       console.error("Booth error:", err);
     } finally {
+      boothSubmitting = false;
       setButtonLoading(submitBoothBtn, false);
     }
   }
@@ -1721,32 +1809,51 @@
     return wrap;
   }
 
-  async function fetchLeaderboard() {
+  async function fetchLeaderboard(forceRefresh) {
     if (leaderboardFetchInFlight) return;
+    const minGapMs = forceRefresh ? 5000 : 20000;
+    if (lastLeaderboardFetchMs > 0 && Date.now() - lastLeaderboardFetchMs < minGapMs) {
+      return;
+    }
+
     leaderboardFetchInFlight = true;
     const statusEl = document.getElementById("lb-live-status");
+    const refreshBtn = document.getElementById("btn-refresh-leaderboard");
+    if (statusEl && leaderboardEntries.length === 0) {
+      statusEl.textContent = "Syncing live standings...";
+    }
+    if (refreshBtn) {
+      refreshBtn.disabled = true;
+      refreshBtn.classList.add("is-spinning");
+    }
 
     try {
-      const response = await sendToBackend({ action: "get_leaderboard" });
+      const response = await sendToBackend({ action: "get_leaderboard" }, { maxRetries: 0 });
       if (response && response.status === "success" && Array.isArray(response.entries)) {
+        lastLeaderboardFetchMs = Date.now();
         applyServerLeaderboard(response.entries);
         if (statusEl) {
           const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-          statusEl.textContent = `Live • Updated ${nowTime}`;
+          statusEl.textContent = `Updated ${nowTime}`;
         }
       }
     } catch (err) {
-      if (statusEl && leaderboardEntries.length === 0) {
-        statusEl.textContent = "Live sync ready";
+      if (statusEl) {
+        statusEl.textContent = leaderboardEntries.length > 0 ? "Showing cached standings" : "Could not load — tap Refresh";
       }
     } finally {
       leaderboardFetchInFlight = false;
+      if (refreshBtn) {
+        refreshBtn.disabled = false;
+        refreshBtn.classList.remove("is-spinning");
+      }
     }
   }
 
   function initLeaderboard() {
     const openBtn = document.getElementById("btn-open-leaderboard");
     const closeBtn = document.getElementById("btn-close-leaderboard");
+    const refreshBtn = document.getElementById("btn-refresh-leaderboard");
     const overlay = document.getElementById("leaderboard-overlay");
     const successViewBtn = document.getElementById("btn-success-view-lb");
 
@@ -1757,19 +1864,11 @@
       overlay.removeAttribute("hidden");
       document.body.style.overflow = "hidden";
       trackEvent("Leaderboard_Opened", { champions: leaderboardEntries.length });
-      fetchLeaderboard();
-
-      clearInterval(leaderboardPollTimer);
-      leaderboardPollTimer = setInterval(() => {
-        if (!overlay.hasAttribute("hidden")) {
-          fetchLeaderboard();
-        }
-      }, 15000);
+      // Strictly click-driven: only fetch from backend when user clicks Leaderboard
+      fetchLeaderboard(false);
     };
 
     const closeLbModal = () => {
-      clearInterval(leaderboardPollTimer);
-      leaderboardPollTimer = null;
       closeBtn.classList.add("is-vibrating");
       setTimeout(() => {
         closeBtn.classList.remove("is-vibrating");
@@ -1780,6 +1879,9 @@
 
     openBtn.addEventListener("click", openLbModal);
     closeBtn.addEventListener("click", closeLbModal);
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", () => fetchLeaderboard(true));
+    }
 
     if (successViewBtn) {
       successViewBtn.addEventListener("click", () => {
@@ -1797,9 +1899,6 @@
         closeLbModal();
       }
     });
-
-    // Quiet initial fetch so navbar count stays live on load
-    fetchLeaderboard();
   }
 
   function setupPeanutModal(openBtnId, closeBtnId, overlayId, analyticsEvent) {
@@ -1861,17 +1960,72 @@
   }
 
   // --- 3. BACKEND API CLIENT ---
-  async function sendToBackend(payload) {
-    if (CONFIG.APPS_SCRIPT_URL && CONFIG.APPS_SCRIPT_URL.startsWith("https://script.google.com/")) {
+  function isLiveBackendConfigured() {
+    return Boolean(CONFIG.APPS_SCRIPT_URL && CONFIG.APPS_SCRIPT_URL.startsWith("https://script.google.com/"));
+  }
+
+  async function postJsonWithTimeout(payload) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CONFIG.BACKEND_TIMEOUT_MS || 35000);
+
+    try {
       const response = await fetch(CONFIG.APPS_SCRIPT_URL, {
         method: "POST",
+        redirect: "follow",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: controller.signal
       });
       if (!response.ok) {
-        throw new Error(`Server returned HTTP ${response.status}`);
+        const err = new Error(`Server returned HTTP ${response.status}`);
+        err.transient = response.status === 429 || response.status >= 500;
+        throw err;
       }
-      return await response.json();
+      const rawText = await response.text();
+      try {
+        return JSON.parse(rawText);
+      } catch (parseErr) {
+        // Google returns HTML page instead of JSON on 429/concurrency burst
+        const err = new Error("Server returned a busy non-JSON response.");
+        err.transient = true;
+        throw err;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        err.transient = true;
+      } else if (err && err.transient === undefined) {
+        err.transient = true;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function sendToBackend(payload, options) {
+    if (isLiveBackendConfigured()) {
+      const maxRetries = (options && typeof options.maxRetries === "number") ? options.maxRetries : 0;
+      const onRetry = options && typeof options.onRetry === "function" ? options.onRetry : null;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const result = await postJsonWithTimeout(payload);
+          const isBusyCode = result && (result.code === "SERVER_BUSY" || result.code === "DRIVE_BUSY");
+          if (isBusyCode && attempt < maxRetries) {
+            if (onRetry) onRetry(attempt + 1);
+            await new Promise(r => setTimeout(r, 1400 + Math.random() * 1800));
+            continue;
+          }
+          return result;
+        } catch (err) {
+          if (err && err.transient && attempt < maxRetries) {
+            if (onRetry) onRetry(attempt + 1);
+            await new Promise(r => setTimeout(r, 1400 + Math.random() * 1800));
+            continue;
+          }
+          throw err;
+        }
+      }
     }
 
     // Instant offline/fallback simulation mode
@@ -1980,6 +2134,19 @@
         label.textContent = btn.dataset.originalText;
       }
     }
+  }
+
+  function updateButtonLoadingLabel(btn, text) {
+    if (!btn) return;
+    const label = btn.querySelector(".btn-label");
+    if (label && text) label.textContent = text;
+  }
+
+  function removeStoredUSN(key, usn) {
+    try {
+      const list = getStoredUSNs(key).filter(item => item !== usn);
+      localStorage.setItem(key, JSON.stringify(list));
+    } catch (e) { /* ignore */ }
   }
 
   function getLocalDateKey() {
