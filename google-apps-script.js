@@ -23,8 +23,10 @@
 const CONFIG = {
   REGISTRATION_SHEET: "Registration",
   SUBMISSIONS_SHEET: "Submissions",
+  CERTIFICATES_SHEET: "Certificates",
   DRIVE_FOLDER_NAME: "Kadalekayi_Parishe_2026_Uploads",
   LEADERBOARD_MIN_BAGS: 30,
+  CHAMPION_MIN_BAGS: 20,
   LEADERBOARD_CACHE_KEY: "kadalekayi_lb_30plus_v1",
   LEADERBOARD_CACHE_TTL_SEC: 60
 };
@@ -35,6 +37,9 @@ const CONFIG = {
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === "leaderboard") {
     return handleGetLeaderboard();
+  }
+  if (e && e.parameter && e.parameter.action === "verify_certificate") {
+    return handleVerifyCertificate({ token: e.parameter.token || "" });
   }
   return createJsonResponse({
     status: "success",
@@ -75,10 +80,14 @@ function doPost(e) {
       return handleCheckRegistration(payload);
     } else if (action === "get_leaderboard") {
       return handleGetLeaderboard();
+    } else if (action === "get_certificate") {
+      return handleGetCertificate(payload);
+    } else if (action === "verify_certificate") {
+      return handleVerifyCertificate(payload);
     } else {
       return createJsonResponse({
         status: "error",
-        message: "Invalid action specified. Supported: register, submit_bags, check_registration, get_leaderboard"
+        message: "Invalid action specified. Supported: register, submit_bags, check_registration, get_leaderboard, get_certificate, verify_certificate"
       }, 400);
     }
 
@@ -752,6 +761,426 @@ function backfillMissingPhotoLinks() {
   }
 
   Logger.log("Restored Photo Drive Link for " + restoredCount + " row(s).");
+}
+
+/**
+ * ============================================================================
+ * 4. THIRD SHEET: CERTIFICATES (VERIFIED PARTICIPANTS, TIERS & TOKENS)
+ * ============================================================================
+ */
+function ensureCertificatesSheet(ss) {
+  const canonicalHeaders = [
+    "Timestamp",
+    "Full Name",
+    "USN",
+    "Branch",
+    "Verified Bags",
+    "Rank",
+    "Certificate Tier",
+    "Verification Status",
+    "Verification Token",
+    "Generated At",
+    "Download Count"
+  ];
+
+  let sheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.CERTIFICATES_SHEET);
+    sheet.appendRow(canonicalHeaders);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
+    return { sheet: sheet, headers: canonicalHeaders.slice() };
+  }
+
+  const lastCol = sheet.getLastColumn();
+  let headers = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(canonicalHeaders);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
+    headers = canonicalHeaders.slice();
+  } else {
+    canonicalHeaders.forEach(function (colName) {
+      if (headers.indexOf(colName) === -1) {
+        headers.push(colName);
+        sheet.getRange(1, headers.length).setValue(colName).setFontWeight("bold").setBackground("#F4EFE6");
+      }
+    });
+  }
+  return { sheet: sheet, headers: headers };
+}
+
+function isApprovedCertificateStatus(statusStr) {
+  const s = String(statusStr || "").trim().toLowerCase();
+  if (!s) return false;
+  if (s.indexOf("pending") !== -1 || s.indexOf("reject") !== -1 || s.indexOf("disqual") !== -1 || s.indexOf("unverified") !== -1) {
+    return false;
+  }
+  return s === "verified" || s === "approved" || s.indexOf("verified") === 0;
+}
+
+function resolveCertificateTier(bags, rank) {
+  const b = parseInt(bags, 10) || 0;
+  const r = parseInt(rank, 10) || 0;
+  if (r >= 1 && r <= 5 && b >= CONFIG.LEADERBOARD_MIN_BAGS) {
+    return "Top 5 Winner";
+  }
+  if (b >= CONFIG.CHAMPION_MIN_BAGS) {
+    return "Sustainability Champion";
+  }
+  return "Participant";
+}
+
+function generateUnguessableToken(existingTokensSet) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const seed = Utilities.getUuid() + "|" + new Date().getTime() + "|" + Math.random();
+    const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed);
+    let hex = "";
+    for (let i = 0; i < digest.length; i++) {
+      const byteVal = (digest[i] + 256) % 256;
+      hex += ("0" + byteVal.toString(16)).slice(-2);
+    }
+    const token = "KP26-" + hex.slice(0, 4).toUpperCase() + "-" + hex.slice(4, 8).toUpperCase() + "-" + hex.slice(8, 12).toUpperCase();
+    if (!existingTokensSet || !existingTokensSet[token]) {
+      return token;
+    }
+  }
+  return "KP26-" + Utilities.getUuid().replace(/-/g, "").slice(0, 12).toUpperCase();
+}
+
+/**
+ * ORGANIZER SYNC HELPER (Run from Apps Script Editor after verifying entries in Submissions):
+ * Copies only Verified submissions into the "Certificates" tab with frozen Verified Bags, Rank & Tier,
+ * while preserving existing Verification Tokens, Generated At timestamps, and marking newly rejected entries as Rejected.
+ */
+function syncVerifiedParticipantsForCertificates() {
+  return withScriptLock(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const subSheet = ss.getSheetByName(CONFIG.SUBMISSIONS_SHEET);
+    if (!subSheet || subSheet.getLastRow() < 2) {
+      Logger.log("No submissions found to sync.");
+      return 0;
+    }
+
+    const certSetup = ensureCertificatesSheet(ss);
+    const certSheet = certSetup.sheet;
+    const certHeaders = certSetup.headers;
+
+    const subRows = subSheet.getDataRange().getValues();
+    const subHeaders = subRows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+    const sUsnIdx = subHeaders.indexOf("usn");
+    const sNameIdx = subHeaders.indexOf("full name");
+    const sBranchIdx = subHeaders.indexOf("branch") !== -1 ? subHeaders.indexOf("branch") : subHeaders.indexOf("department");
+    const sBagsIdx = subHeaders.indexOf("bags made");
+    const sStatusIdx = subHeaders.indexOf("status");
+    const sTsIdx = subHeaders.indexOf("timestamp");
+
+    if (sUsnIdx === -1 || sBagsIdx === -1 || sStatusIdx === -1) {
+      throw new Error("Submissions sheet must contain USN, Bags Made, and Status columns.");
+    }
+
+    const verifiedList = [];
+    const rejectedUsns = {};
+
+    for (let i = 1; i < subRows.length; i++) {
+      const usn = String(subRows[i][sUsnIdx] || "").trim().toUpperCase();
+      const statusRaw = String(subRows[i][sStatusIdx] || "").trim();
+      const bags = parseInt(subRows[i][sBagsIdx], 10) || 0;
+      if (!usn) continue;
+
+      if (isApprovedCertificateStatus(statusRaw) && bags >= 3) {
+        const tsVal = sTsIdx !== -1 ? subRows[i][sTsIdx] : null;
+        verifiedList.push({
+          usn: usn,
+          fullName: String(subRows[i][sNameIdx] || usn).trim(),
+          branch: String(subRows[i][sBranchIdx] || "").trim(),
+          bags: bags,
+          tsMs: tsVal instanceof Date ? tsVal.getTime() : i
+        });
+      } else if (statusRaw.toLowerCase().indexOf("reject") !== -1 || statusRaw.toLowerCase().indexOf("disqual") !== -1) {
+        rejectedUsns[usn] = statusRaw;
+      }
+    }
+
+    // Sort verified entries by highest Bags Made, then earliest submission for clean Rank 1..N
+    verifiedList.sort(function (a, b) {
+      if (b.bags !== a.bags) return b.bags - a.bags;
+      return a.tsMs - b.tsMs;
+    });
+
+    // Load existing Certificates rows so tokens & generation history are never overwritten/duplicated
+    const certData = certSheet.getLastRow() > 1 ? certSheet.getDataRange().getValues() : [];
+    const cUsnIdx = certHeaders.indexOf("USN");
+    const cTokenIdx = certHeaders.indexOf("Verification Token");
+    const cGenAtIdx = certHeaders.indexOf("Generated At");
+    const cDlCountIdx = certHeaders.indexOf("Download Count");
+    const cStatusIdx = certHeaders.indexOf("Verification Status");
+
+    const existingRowByUsn = {};
+    for (let r = 1; r < certData.length; r++) {
+      const rowUsn = String(certData[r][cUsnIdx] || "").trim().toUpperCase();
+      if (rowUsn) {
+        existingRowByUsn[rowUsn] = { rowNumber: r + 1, values: certData[r] };
+        // If student was later rejected in Submissions, revoke status cleanly
+        if (rejectedUsns[rowUsn] && cStatusIdx !== -1) {
+          certSheet.getRange(r + 1, cStatusIdx + 1).setValue("Rejected");
+        }
+      }
+    }
+
+    const now = new Date();
+    const newRowsToAppend = [];
+
+    verifiedList.forEach(function (item, idx) {
+      const rank = idx + 1;
+      const tier = resolveCertificateTier(item.bags, rank);
+      const existing = existingRowByUsn[item.usn];
+
+      const rowMap = {
+        "Timestamp": now,
+        "Full Name": item.fullName,
+        "USN": item.usn,
+        "Branch": item.branch,
+        "Verified Bags": item.bags,
+        "Rank": rank,
+        "Certificate Tier": tier,
+        "Verification Status": "Verified",
+        "Verification Token": existing && cTokenIdx !== -1 ? existing.values[cTokenIdx] : "",
+        "Generated At": existing && cGenAtIdx !== -1 ? existing.values[cGenAtIdx] : "",
+        "Download Count": existing && cDlCountIdx !== -1 ? (parseInt(existing.values[cDlCountIdx], 10) || 0) : 0
+      };
+
+      const ordered = certHeaders.map(function (col, cIdx) {
+        return rowMap.hasOwnProperty(col) ? rowMap[col] : (existing ? existing.values[cIdx] : "");
+      });
+
+      if (existing) {
+        certSheet.getRange(existing.rowNumber, 1, 1, certHeaders.length).setValues([ordered]);
+      } else {
+        newRowsToAppend.push(ordered);
+      }
+    });
+
+    if (newRowsToAppend.length > 0) {
+      certSheet.getRange(certSheet.getLastRow() + 1, 1, newRowsToAppend.length, certHeaders.length).setValues(newRowsToAppend);
+    }
+
+    const finalLastRow = certSheet.getLastRow();
+    ["Verified Bags", "Rank", "Download Count"].forEach(function (numCol) {
+      const colIdx = certHeaders.indexOf(numCol);
+      if (colIdx !== -1 && finalLastRow > 1) {
+        certSheet.getRange(2, colIdx + 1, finalLastRow - 1, 1).setNumberFormat("0");
+      }
+    });
+
+    SpreadsheetApp.flush();
+    Logger.log("Synced " + verifiedList.length + " verified participant(s) to Certificates sheet.");
+    return verifiedList.length;
+  });
+}
+
+function normalizeCertName(name) {
+  return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function buildCertHeaderIndexMap(headers) {
+  const lower = headers.map(function (h) { return String(h).trim().toLowerCase(); });
+  return {
+    name: lower.indexOf("full name"),
+    usn: lower.indexOf("usn"),
+    branch: lower.indexOf("branch") !== -1 ? lower.indexOf("branch") : lower.indexOf("department"),
+    bags: lower.indexOf("verified bags") !== -1 ? lower.indexOf("verified bags") : lower.indexOf("bags made"),
+    rank: lower.indexOf("rank"),
+    tier: lower.indexOf("certificate tier"),
+    status: lower.indexOf("verification status") !== -1 ? lower.indexOf("verification status") : lower.indexOf("status"),
+    token: lower.indexOf("verification token"),
+    generatedAt: lower.indexOf("generated at"),
+    downloads: lower.indexOf("download count")
+  };
+}
+
+function handleGetCertificate(data) {
+  const usn = String(data.usn || "").trim().toUpperCase();
+  const fullNameInput = String(data.fullName || "").trim();
+
+  if (!usn) {
+    return createJsonResponse({
+      status: "error",
+      message: "USN is required to fetch your certificate."
+    });
+  }
+
+  return withScriptLock(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
+    if (!certSheet || certSheet.getLastRow() < 2) {
+      return createJsonResponse({
+        status: "error",
+        code: "NOT_RELEASED",
+        message: "Verified certificates are not available in the sheet yet."
+      });
+    }
+
+    const setup = ensureCertificatesSheet(ss);
+    const headers = setup.headers;
+    const cols = buildCertHeaderIndexMap(headers);
+    const rows = certSheet.getDataRange().getValues();
+
+    let matchRowIdx = -1;
+    const existingTokens = {};
+    for (let i = 1; i < rows.length; i++) {
+      const rowToken = cols.token !== -1 ? String(rows[i][cols.token] || "").trim().toUpperCase() : "";
+      if (rowToken) existingTokens[rowToken] = true;
+      const rowUsn = cols.usn !== -1 ? String(rows[i][cols.usn] || "").trim().toUpperCase() : "";
+      if (rowUsn === usn && matchRowIdx === -1) {
+        matchRowIdx = i;
+      }
+    }
+
+    if (matchRowIdx === -1) {
+      return createJsonResponse({
+        status: "error",
+        code: "NOT_FOUND",
+        message: "No verified record found for USN " + usn + ". Certificates are issued only for verified submissions."
+      });
+    }
+
+    const row = rows[matchRowIdx];
+    const rowStatus = cols.status !== -1 ? String(row[cols.status] || "").trim() : "";
+    if (!isApprovedCertificateStatus(rowStatus)) {
+      return createJsonResponse({
+        status: "error",
+        code: "UNVERIFIED",
+        message: "Certificate cannot be generated for USN " + usn + " (Status: " + (rowStatus || "Unverified") + ")."
+      });
+    }
+
+    const rowName = cols.name !== -1 ? String(row[cols.name] || "").trim() : "";
+    if (fullNameInput) {
+      const normIn = normalizeCertName(fullNameInput);
+      const normSheet = normalizeCertName(rowName);
+      if (normIn.length < 2 || (normSheet && normSheet.indexOf(normIn) === -1 && normIn.indexOf(normSheet) === -1)) {
+        return createJsonResponse({
+          status: "error",
+          code: "NAME_MISMATCH",
+          message: "Full Name does not match our verified record for USN " + usn + "."
+        });
+      }
+    }
+
+    const branch = cols.branch !== -1 ? String(row[cols.branch] || "").trim() : "";
+    const verifiedBags = cols.bags !== -1 ? (parseInt(row[cols.bags], 10) || 0) : 0;
+    const rank = cols.rank !== -1 ? (parseInt(row[cols.rank], 10) || 0) : 0;
+    if (verifiedBags < 3) {
+      return createJsonResponse({
+        status: "error",
+        code: "MIN_BAGS_NOT_MET",
+        message: "Minimum 3 verified bags are required for a certificate."
+      });
+    }
+
+    const existingTierRaw = cols.tier !== -1 ? String(row[cols.tier] || "").trim() : "";
+    const existingTierLower = existingTierRaw.toLowerCase();
+    // Re-evaluate tier from Verified Bags & Rank so 20+ or Top 5 upgrades never get stuck as "Participant"
+    const tier = (existingTierLower.indexOf("top 5") !== -1 || existingTierLower === "winner")
+      ? "Top 5 Winner"
+      : resolveCertificateTier(verifiedBags, rank);
+
+    const rowNum = matchRowIdx + 1;
+    let token = cols.token !== -1 ? String(row[cols.token] || "").trim().toUpperCase() : "";
+    let issuedAtVal = cols.generatedAt !== -1 ? row[cols.generatedAt] : null;
+    const now = new Date();
+
+    // Prevent duplicate certificate issuance: reuse existing token & Generated At, increment count only
+    if (!token) {
+      token = generateUnguessableToken(existingTokens);
+      issuedAtVal = now;
+      if (cols.token !== -1) certSheet.getRange(rowNum, cols.token + 1).setValue(token);
+      if (cols.generatedAt !== -1) certSheet.getRange(rowNum, cols.generatedAt + 1).setValue(issuedAtVal);
+    }
+    if (cols.tier !== -1 && existingTierRaw !== tier) {
+      certSheet.getRange(rowNum, cols.tier + 1).setValue(tier);
+    }
+
+    if (cols.downloads !== -1) {
+      const prevDl = parseInt(row[cols.downloads], 10) || 0;
+      const dlRange = certSheet.getRange(rowNum, cols.downloads + 1);
+      dlRange.setValue(prevDl + 1);
+      dlRange.setNumberFormat("0");
+    }
+
+    SpreadsheetApp.flush();
+
+    const issuedIso = issuedAtVal instanceof Date ? issuedAtVal.toISOString() : now.toISOString();
+
+    return createJsonResponse({
+      status: "success",
+      certificate: {
+        fullName: rowName,
+        usn: usn,
+        branch: branch,
+        verifiedBags: verifiedBags,
+        rank: rank,
+        tier: tier,
+        token: token,
+        issuedAt: issuedIso
+      }
+    });
+  });
+}
+
+function handleVerifyCertificate(data) {
+  const token = String(data.token || "").trim().toUpperCase();
+  if (!token) {
+    return createJsonResponse({ status: "success", valid: false });
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
+  if (!certSheet || certSheet.getLastRow() < 2) {
+    return createJsonResponse({ status: "success", valid: false });
+  }
+
+  const rows = certSheet.getDataRange().getValues();
+  const cols = buildCertHeaderIndexMap(rows[0]);
+  if (cols.token === -1) {
+    return createJsonResponse({ status: "success", valid: false });
+  }
+
+  for (let i = 1; i < rows.length; i++) {
+    const rowToken = String(rows[i][cols.token] || "").trim().toUpperCase();
+    if (rowToken !== token) continue;
+
+    const rowStatus = cols.status !== -1 ? String(rows[i][cols.status] || "").trim() : "";
+    if (!isApprovedCertificateStatus(rowStatus)) {
+      return createJsonResponse({ status: "success", valid: false, reason: "revoked" });
+    }
+
+    const verifiedBags = cols.bags !== -1 ? (parseInt(rows[i][cols.bags], 10) || 0) : 0;
+    const rank = cols.rank !== -1 ? (parseInt(rows[i][cols.rank], 10) || 0) : 0;
+    const rawVerifyTier = cols.tier !== -1 ? String(rows[i][cols.tier] || "").trim() : "";
+    const tier = (rawVerifyTier.toLowerCase().indexOf("top 5") !== -1 || rawVerifyTier.toLowerCase() === "winner")
+      ? "Top 5 Winner"
+      : resolveCertificateTier(verifiedBags, rank);
+    const issuedVal = cols.generatedAt !== -1 ? rows[i][cols.generatedAt] : null;
+
+    // Return verification details using opaque token — never expose raw USN in public verification API
+    return createJsonResponse({
+      status: "success",
+      valid: true,
+      certificate: {
+        fullName: cols.name !== -1 ? String(rows[i][cols.name] || "").trim() : "",
+        branch: cols.branch !== -1 ? String(rows[i][cols.branch] || "").trim() : "",
+        verifiedBags: verifiedBags,
+        rank: rank,
+        tier: tier,
+        token: rowToken,
+        issuedAt: issuedVal instanceof Date ? issuedVal.toISOString() : ""
+      }
+    });
+  }
+
+  return createJsonResponse({ status: "success", valid: false });
 }
 
 function formatIstDateKey(dateObj) {
