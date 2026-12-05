@@ -2528,6 +2528,7 @@
     const resultView = document.getElementById("cert-result-view");
     const thanksBanner = document.getElementById("cert-feedback-thanks");
     const goodiesNote = document.getElementById("cert-goodies-note");
+    const linkedInDraftBox = document.getElementById("cert-linkedin-draft");
     const alertEl = document.getElementById("cert-alert");
     const progressStep = document.getElementById("cert-progress-step");
     const progressLabel = document.getElementById("cert-progress-label");
@@ -2543,6 +2544,7 @@
     if (feedbackView) feedbackView.setAttribute("hidden", "true");
     if (thanksBanner) thanksBanner.setAttribute("hidden", "true");
     if (goodiesNote) goodiesNote.setAttribute("hidden", "true");
+    if (linkedInDraftBox) linkedInDraftBox.setAttribute("hidden", "true");
     if (formLookup) formLookup.removeAttribute("hidden");
     if (progressStep) progressStep.textContent = "Step 1 of 2";
     if (progressLabel) progressLabel.textContent = "Verify your USN";
@@ -2664,6 +2666,8 @@
     const resultView = document.getElementById("cert-result-view");
     const thanksBanner = document.getElementById("cert-feedback-thanks");
     const goodiesNote = document.getElementById("cert-goodies-note");
+    const linkedInDraftBox = document.getElementById("cert-linkedin-draft");
+    const copyLinkedInDraftBtn = document.getElementById("btn-copy-linkedin-draft");
     const progressStep = document.getElementById("cert-progress-step");
     const progressLabel = document.getElementById("cert-progress-label");
     const progressFill = document.getElementById("cert-progress-fill");
@@ -2741,6 +2745,33 @@
       });
     }
 
+    const isMobileBrowser = () => /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent || "");
+
+    const copyTextSyncWithClipboard = (txt) => {
+      let copied = false;
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = txt;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "0";
+        ta.style.left = "-9999px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus({ preventScroll: true });
+        ta.select();
+        copied = Boolean(document.execCommand && document.execCommand("copy"));
+        document.body.removeChild(ta);
+      } catch (err) { /* ignore fallback denial */ }
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(txt).catch(() => {});
+          copied = true;
+        }
+      } catch (err) { /* ignore async denial */ }
+      return copied;
+    };
+
     const copyCertPngToClipboard = async () => {
       try {
         const blob = dataUrlToPngBlob(currentCertDataUrl);
@@ -2752,12 +2783,13 @@
       return false;
     };
 
-    const prepareSharePng = () => {
+    const prepareSharePng = (skipImageClipboard) => {
       const tok = (currentCertData && currentCertData.token) || "local";
       if (currentCertDataUrl && !autoDownloadedShareTokens.has(tok)) {
         triggerCertPngDownload(currentCertDataUrl, currentCertFileName);
         autoDownloadedShareTokens.add(tok);
       }
+      if (skipImageClipboard) return Promise.resolve(false);
       return copyCertPngToClipboard();
     };
 
@@ -2772,17 +2804,47 @@
       shareLinkedInBtn.addEventListener("click", () => {
         if (!currentCertData) return;
         const { linkedInText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
-        const shareUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
-        // Open synchronously inside click gesture so desktop and mobile never fall back to OS "open an app" sheet
-        window.open(shareUrl, "_blank", "noopener,noreferrer");
-        prepareSharePng().then((copiedImg) => {
+        const ua = navigator.userAgent || "";
+        const isAndroid = /Android/i.test(ua);
+        const isMobile = isMobileBrowser();
+        const webComposerUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
+
+        if (isMobile) {
+          copyTextSyncWithClipboard(linkedInText);
+          if (linkedInDraftBox) linkedInDraftBox.removeAttribute("hidden");
+        }
+
+        if (isAndroid) {
+          // Android Chrome/Edge: hand off directly to native LinkedIn app composer with EXTRA_TEXT & web fallback
+          const intentUrl = "intent://#Intent;action=android.intent.action.SEND;type=text/plain;"
+            + "package=com.linkedin.android;"
+            + `S.android.intent.extra.TEXT=${encodeURIComponent(linkedInText)};`
+            + `S.browser_fallback_url=${encodeURIComponent(webComposerUrl)};end;`;
+          window.location.assign(intentUrl);
+        } else {
+          // Desktop & iOS: open Universal Link / web composer directly without forcing web-only login paths
+          window.open(webComposerUrl, "_blank", "noopener,noreferrer");
+        }
+
+        prepareSharePng(isMobile).then((copiedImg) => {
           flashShareBtnLabel(
             shareLinkedInBtn,
-            copiedImg ? "Copied PNG • Ctrl+V" : "PNG Saved • Attach",
+            isMobile ? (isAndroid ? "Opened App • Text Ready" : "Text Copied • Paste") : (copiedImg ? "Copied PNG • Ctrl+V" : "PNG Saved • Attach"),
             "Share on LinkedIn"
           );
         });
         trackEvent("Certificate_Shared_LinkedIn");
+      });
+    }
+
+    if (copyLinkedInDraftBtn) {
+      copyLinkedInDraftBtn.addEventListener("click", () => {
+        if (!currentCertData) return;
+        const { linkedInText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
+        copyTextSyncWithClipboard(linkedInText);
+        const orig = copyLinkedInDraftBtn.textContent;
+        copyLinkedInDraftBtn.textContent = "Copied!";
+        setTimeout(() => { copyLinkedInDraftBtn.textContent = orig; }, 2000);
       });
     }
 
@@ -2799,12 +2861,11 @@
       shareWhatsAppBtn.addEventListener("click", () => {
         if (!currentCertData) return;
         const { whatsAppText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
-        const isMobileUa = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent || "");
-        const waBase = isMobileUa ? "https://api.whatsapp.com/send" : "https://web.whatsapp.com/send";
+        const isMobile = isMobileBrowser();
+        const waBase = isMobile ? "https://api.whatsapp.com/send" : "https://web.whatsapp.com/send";
         const waUrl = `${waBase}?text=${encodeURIComponent(whatsAppText)}`;
-        // Open WhatsApp Web directly on desktop (no app prompt) or WhatsApp directly on phone
         window.open(waUrl, "_blank", "noopener,noreferrer");
-        prepareSharePng().then((copiedImg) => {
+        prepareSharePng(isMobile).then((copiedImg) => {
           flashShareBtnLabel(
             shareWhatsAppBtn,
             copiedImg ? "Copied PNG • Ctrl+V" : "PNG Saved • Attach",
