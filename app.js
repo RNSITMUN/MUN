@@ -2163,7 +2163,7 @@
     "Top 5 Winner": {
       tierKey: "top5",
       badgeClass: "tier-top5",
-      templateSrc: "assets/cert-top5.jpg?v=2",
+      templateSrc: "assets/cert-top5win.png",
       ribbonText: "TOP 5 LEADERBOARD WINNER",
       headline: "Certificate of Appreciation",
       subHeadline: "TOP 5 SUSTAINABILITY LEADER",
@@ -2180,7 +2180,7 @@
     "Sustainability Champion": {
       tierKey: "champion",
       badgeClass: "tier-champion",
-      templateSrc: "assets/cert-champion.jpg?v=2",
+      templateSrc: "assets/cert-appre.png",
       ribbonText: "SUSTAINABILITY CHAMPION (20+ BAGS)",
       headline: "Certificate of Appreciation",
       subHeadline: "20+ NEWSPAPER BAGS ACHIEVEMENT",
@@ -2197,7 +2197,7 @@
     "Participant": {
       tierKey: "participant",
       badgeClass: "",
-      templateSrc: "assets/cert-participation.jpg?v=2",
+      templateSrc: "assets/cert-part.png",
       ribbonText: "CERTIFICATE OF PARTICIPATION",
       headline: "Certificate of Participation",
       subHeadline: "VERIFIED ECO-ACTION CONTRIBUTOR",
@@ -2432,7 +2432,7 @@
       ctx.save();
       ctx.scale(scaleX, scaleY);
 
-      // 1. Full Name on left underline (x: 77..423, center: 250, rule y: 338.5)
+      // 1. Full Name on left underline (x: 77.5..423.6, center: 250.5, rule y: 338.7)
       let nameSize = 24;
       ctx.font = `500 ${nameSize}px ${CERT_DATA_FONT_FAMILY}`;
       while (ctx.measureText(recipientName).width > 330 && nameSize > 13) {
@@ -2442,9 +2442,9 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
       ctx.fillStyle = "#1B2C20";
-      ctx.fillText(recipientName, 250, 332);
+      ctx.fillText(recipientName, 250.5, 332);
 
-      // 2. USN on right underline (x: 552..897, center: 724.5, rule y: 339.5)
+      // 2. USN on right underline (x: 551.8..897.9, center: 724.8, rule y: 339.6)
       let usnSize = cert.usn ? 21.5 : 17;
       ctx.font = `500 ${usnSize}px ${CERT_DATA_FONT_FAMILY}`;
       while (ctx.measureText(displayUsn).width > 325 && usnSize > 12) {
@@ -2452,29 +2452,19 @@
         ctx.font = `500 ${usnSize}px ${CERT_DATA_FONT_FAMILY}`;
       }
       ctx.fillStyle = cert.usn ? "#1B2C20" : "#2D4C37";
-      ctx.fillText(displayUsn, 724.5, 332);
+      ctx.fillText(displayUsn, 724.8, 332);
 
       // 3. Top 5 Winner inline blanks ("secured ______ position by crafting ______ paper bags")
       if (tierName === "Top 5 Winner") {
-        const fillBlank = (boxX, centerX, label) => {
-          // Erase only the 2.5px dotted rule line without disturbing background texture
-          ctx.fillStyle = "#F9F1E1";
-          ctx.fillRect(boxX, 375.5, 50, 2.5);
-          ctx.strokeStyle = "#8C7B65";
-          ctx.lineWidth = 0.85;
-          ctx.beginPath();
-          ctx.moveTo(boxX + 1, 376.8);
-          ctx.lineTo(boxX + 49, 376.8);
-          ctx.stroke();
-
+        const fillBlank = (centerX, label) => {
           ctx.fillStyle = "#1B2C20";
           ctx.font = `500 17.5px ${CERT_DATA_FONT_FAMILY}`;
           ctx.textAlign = "center";
-          ctx.fillText(label, centerX, 374.5);
+          ctx.fillText(label, centerX, 374.2);
         };
 
-        fillBlank(486.5, 511.5, posOrdinal || "Top 5");
-        fillBlank(657.5, 682.5, String(verifiedBags));
+        fillBlank(511.8, posOrdinal || "Top 5");
+        fillBlank(682.8, String(verifiedBags));
       }
 
       // 4. Discreet bottom-left verification token inside margin above border
