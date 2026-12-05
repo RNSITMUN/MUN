@@ -264,43 +264,12 @@ a {
 }
 
 .thankyou-modal-box {
-  max-width: 640px;
+  max-width: 560px;
 }
 
 .thankyou-modal-body {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-}
-
-.thankyou-quote-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.thankyou-quote-card {
-  background-color: var(--color-paper);
-  border: 1px solid var(--color-hairline-dark);
-  border-left: 3.5px solid var(--color-green);
-  border-radius: 3px;
-  padding: 0.72rem 0.95rem;
-}
-
-.thankyou-quote-text {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 0.94rem;
-  color: var(--color-ink);
-  line-height: 1.42;
-  margin-bottom: 0.22rem;
-}
-
-.thankyou-quote-author {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--color-peanut);
-  letter-spacing: 0.03em;
 }
 
 @media (max-width: 859px) {

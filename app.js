@@ -1536,7 +1536,6 @@
   function initEventThankYouModal() {
     const thankOverlay = document.getElementById("event-thankyou-overlay");
     const closePeanutBtn = document.getElementById("btn-close-thankyou");
-    const dismissBtn = document.getElementById("btn-dismiss-thankyou");
     if (!thankOverlay) return;
 
     const closeThankYou = () => {
@@ -1545,7 +1544,6 @@
     };
 
     if (closePeanutBtn) closePeanutBtn.addEventListener("click", closeThankYou);
-    if (dismissBtn) dismissBtn.addEventListener("click", closeThankYou);
     thankOverlay.addEventListener("click", (e) => {
       if (e.target === thankOverlay) closeThankYou();
     });
@@ -1555,7 +1553,7 @@
       }
     });
 
-    // Show thank-you & eco-quotes popup every time someone opens the homepage (skip blocking deep-link cert/verify flows)
+    // Show thank-you popup every time someone opens the homepage (skip blocking deep-link cert/verify flows)
     const params = new URLSearchParams(window.location.search);
     const action = params.get("action");
     const hasVerify = Boolean((params.get("verify") || "").trim());
