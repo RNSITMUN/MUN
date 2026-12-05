@@ -19,7 +19,7 @@
     CHAMPION_MIN_BAGS: 20,
     REGISTRATION_OPEN: false,
     SUBMISSIONS_OPEN: false,
-    CERTIFICATES_RELEASED: true,
+    CERTIFICATES_RELEASED: false,
     MAX_FILE_SIZE_MB: 15,
     IMAGE_MAX_DIM: 1280,
     IMAGE_JPEG_QUALITY: 0.84,
@@ -506,7 +506,15 @@
     }
 
     if (action === "certificate" || hash === "#certificate") {
-      openCertificatePortal();
+      if (CONFIG.CERTIFICATES_RELEASED) {
+        openCertificatePortal();
+      } else {
+        const statusOverlay = document.getElementById("cert-status-overlay");
+        if (statusOverlay) {
+          statusOverlay.removeAttribute("hidden");
+          document.body.style.overflow = "hidden";
+        }
+      }
       return;
     }
 
