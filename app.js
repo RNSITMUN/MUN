@@ -19,7 +19,7 @@
     CHAMPION_MIN_BAGS: 20,
     REGISTRATION_OPEN: false,
     SUBMISSIONS_OPEN: false,
-    CERTIFICATES_RELEASED: false,
+    CERTIFICATES_RELEASED: true,
     MAX_FILE_SIZE_MB: 15,
     IMAGE_MAX_DIM: 1280,
     IMAGE_JPEG_QUALITY: 0.84,
@@ -154,6 +154,7 @@
     btnDownloadLightbox = document.getElementById("btn-download-lightbox");
     btnCloseLightbox = document.getElementById("btn-close-lightbox");
 
+    initHeroOdometers();
     initRegistration();
     initPhotoBooth();
     initGuidelinesModal();
@@ -1533,6 +1534,80 @@
     document.body.style.overflow = "hidden";
   }
 
+  function initHeroOdometers() {
+    const readouts = document.querySelectorAll(".odo-readout[data-target]");
+    if (!readouts.length) return;
+    const reducedMotion = typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const formatWithCommas = (rawDigits) => {
+      const n = parseInt(rawDigits, 10);
+      return Number.isNaN(n) ? rawDigits : n.toLocaleString("en-US");
+    };
+
+    readouts.forEach((el, groupIdx) => {
+      const targetStr = String(el.getAttribute("data-target") || "").replace(/[^0-9]/g, "");
+      if (!targetStr) return;
+      const formatted = formatWithCommas(targetStr);
+      el.setAttribute("aria-label", formatted);
+      if (reducedMotion) {
+        el.textContent = formatted;
+        return;
+      }
+
+      el.textContent = "";
+      const strips = [];
+      let digitOrdinal = 0;
+
+      for (let i = 0; i < formatted.length; i++) {
+        const ch = formatted[i];
+        if (ch === ",") {
+          const comma = document.createElement("span");
+          comma.className = "odo-comma";
+          comma.setAttribute("aria-hidden", "true");
+          comma.textContent = ",";
+          el.appendChild(comma);
+          continue;
+        }
+
+        const targetDigit = parseInt(ch, 10) || 0;
+        const win = document.createElement("span");
+        win.className = "odo-digit-window";
+        win.setAttribute("aria-hidden", "true");
+
+        const strip = document.createElement("span");
+        strip.className = "odo-digit-strip";
+
+        const fullTurns = 1 + (digitOrdinal >= formatted.length - 3 ? 1 : 0);
+        const totalSteps = (fullTurns * 10) + targetDigit;
+        for (let step = 0; step <= totalSteps; step++) {
+          const cell = document.createElement("span");
+          cell.className = "odo-digit-cell";
+          cell.textContent = String(step % 10);
+          strip.appendChild(cell);
+        }
+
+        const durMs = 2600 + (groupIdx * 350) + (digitOrdinal * 320);
+        const delayMs = 180 + (digitOrdinal * 100);
+        strip.style.transition = `transform ${durMs}ms cubic-bezier(0.14, 0.88, 0.24, 1) ${delayMs}ms`;
+
+        win.appendChild(strip);
+        el.appendChild(win);
+        strips.push({ strip, totalSteps });
+        digitOrdinal++;
+      }
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          strips.forEach(({ strip, totalSteps }) => {
+            const pct = (totalSteps / (totalSteps + 1)) * 100;
+            strip.style.transform = `translateY(-${pct}%)`;
+          });
+        });
+      });
+    });
+  }
+
   function initEventThankYouModal() {
     const thankOverlay = document.getElementById("event-thankyou-overlay");
     const closePeanutBtn = document.getElementById("btn-close-thankyou");
@@ -1552,16 +1627,6 @@
         closeThankYou();
       }
     });
-
-    // Show thank-you popup every time someone opens the homepage (skip blocking deep-link cert/verify flows)
-    const params = new URLSearchParams(window.location.search);
-    const action = params.get("action");
-    const hasVerify = Boolean((params.get("verify") || "").trim());
-    const hash = window.location.hash.toLowerCase();
-    const isCertDeepLink = hasVerify || action === "certificate" || hash === "#certificate";
-    if (!isCertDeepLink) {
-      openEventThankYouModal();
-    }
   }
 
   function initGuidelinesModal() {
@@ -2205,12 +2270,6 @@
     }
   }
 
-  function dataUrlToPngFile(dataUrl, fileName) {
-    const blob = dataUrlToPngBlob(dataUrl);
-    if (!blob || typeof File !== "function") return null;
-    return new File([blob], fileName || "RNSIT_MUNSoc_Certificate.png", { type: "image/png" });
-  }
-
   function buildShareMessages(cert, verifyUrl) {
     const name = formatCertDisplayName(cert.fullName || cert.usn);
     const bags = parseInt(cert.verifiedBags, 10) || 0;
@@ -2225,26 +2284,32 @@
 
     if (tierName === "Top 5 Winner") {
       const posPhrase = posOrdinal ? `${posOrdinal} Position` : `Top 5 Position`;
-      linkedInIntro = `Honored to receive the Certificate of Appreciation for securing ${posPhrase} on the RNSIT Sustainability Leaderboard in the Plastic-Free Kadalekayi Parishe 2026 Drive hosted by RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at RNS Institute of Technology-India!`;
+      linkedInIntro = `Honored to receive the Certificate of Appreciation for securing ${posPhrase} on the RNSIT Sustainability Leaderboard in the Plastic-Free Kadalekayi Parishe 2026 Drive hosted by @RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at @RNS Institute of Technology!`;
       achievementLine = `Achievement: ${posPhrase} overall by crafting ${bags} verified handmade paper bags${branchText} toward a plastic-free Basavanagudi Kadalekayi Parishe (UN SDGs 11, 12, and 17).`;
       waHeadline = `*Top 5 Winner (${posPhrase})!* Craft milestone: *${bags} paper bags* verified!`;
     } else if (tierName === "Sustainability Champion") {
-      linkedInIntro = `Proud to earn the Certificate of Appreciation as a Sustainability Champion in the Plastic-Free Kadalekayi Parishe 2026 Drive hosted by RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at RNS Institute of Technology-India!`;
+      linkedInIntro = `Proud to earn the Certificate of Appreciation as a Sustainability Champion in the Plastic-Free Kadalekayi Parishe 2026 Drive hosted by @RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at @RNS Institute of Technology!`;
       achievementLine = `Milestone: Crafted 20+ handmade newspaper bags${branchText} (${bags} verified bags) supporting a plastic-free Basavanagudi Kadalekayi Parishe and UN SDGs 11, 12, and 17.`;
       waHeadline = `*Sustainability Champion (20+ Paper Bags)* — Certificate of Appreciation earned!`;
     } else {
-      linkedInIntro = `Glad to receive my Certificate of Participation in the Plastic-Free Kadalekayi Parishe 2026: Campus Paper-Bag Making & Sustainability Drive hosted by RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at RNS Institute of Technology-India!`;
+      linkedInIntro = `Glad to receive my Certificate of Participation in the Plastic-Free Kadalekayi Parishe 2026: Campus Paper-Bag Making & Sustainability Drive hosted by @RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at @RNS Institute of Technology!`;
       achievementLine = `Contribution: Crafted ${bags} verified handmade newspaper bags${branchText} to help replace single-use plastics at Kadalekayi Parishe (aligned with UN SDGs 11, 12, and 17).`;
       waHeadline = `*Certificate of Participation* earned for crafting *${bags} paper bags*!`;
     }
 
-    const linkedInText = [
+    const linkedInParts = [
       linkedInIntro,
       "",
-      achievementLine,
+      achievementLine
+    ];
+    if (verifyUrl) {
+      linkedInParts.push("", `Verify certificate: ${verifyUrl}`);
+    }
+    linkedInParts.push(
       "",
       "#PlasticFreeKadalekayiParishe #RNSITMUNSociety #RNSIT #RNSITClimateCell #TheZeroWasteCollective #SDG12 #Sustainability"
-    ].join("\n");
+    );
+    const linkedInText = linkedInParts.join("\n");
 
     const whatsAppText = [
       `Official *RNSIT MUN Society x RNSIT Climate Cell x Zero Waste Collective* Certificate — *Plastic-Free Kadalekayi Parishe 2026*`,
@@ -2434,14 +2499,30 @@
   function closeCertificatePortal() {
     const portalOverlay = document.getElementById("cert-portal-overlay");
     const formLookup = document.getElementById("form-cert-lookup");
+    const ineligibleView = document.getElementById("cert-ineligible-view");
+    const feedbackView = document.getElementById("cert-feedback-view");
     const resultView = document.getElementById("cert-result-view");
+    const thanksBanner = document.getElementById("cert-feedback-thanks");
+    const goodiesNote = document.getElementById("cert-goodies-note");
     const alertEl = document.getElementById("cert-alert");
+    const progressStep = document.getElementById("cert-progress-step");
+    const progressLabel = document.getElementById("cert-progress-label");
+    const progressFill = document.getElementById("cert-progress-fill");
     if (!portalOverlay) return;
     portalOverlay.setAttribute("hidden", "true");
     document.body.style.overflow = "";
     hideAlert(alertEl);
+    currentCertDataUrl = "";
+    currentCertData = null;
+    if (ineligibleView) ineligibleView.setAttribute("hidden", "true");
     if (resultView) resultView.setAttribute("hidden", "true");
+    if (feedbackView) feedbackView.setAttribute("hidden", "true");
+    if (thanksBanner) thanksBanner.setAttribute("hidden", "true");
+    if (goodiesNote) goodiesNote.setAttribute("hidden", "true");
     if (formLookup) formLookup.removeAttribute("hidden");
+    if (progressStep) progressStep.textContent = "Step 1 of 2";
+    if (progressLabel) progressLabel.textContent = "Verify your USN";
+    if (progressFill) progressFill.style.width = "35%";
   }
 
   async function openVerifyCertificateModal(token) {
@@ -2454,7 +2535,7 @@
     verifyBody.innerHTML = '<div class="lb-empty-state"><p>Verifying credential token and rendering certificate...</p></div>';
 
     try {
-      const res = await sendToBackend({ action: "verify_certificate", token }, { maxRetries: 1 });
+      const res = await sendToBackend({ action: "verify_certificate", token }, { maxRetries: 3 });
       verifyBody.textContent = "";
 
       const card = document.createElement("div");
@@ -2529,7 +2610,33 @@
     const nameInput = document.getElementById("cert-name");
     const alertEl = document.getElementById("cert-alert");
     const fetchBtn = document.getElementById("btn-fetch-cert");
+    const ineligibleView = document.getElementById("cert-ineligible-view");
+    const ineligibleMeta = document.getElementById("cert-ineligible-meta");
+    const appealForm = document.getElementById("cert-appeal-form");
+    const appealTextInput = document.getElementById("cert-appeal-text");
+    const appealCount = document.getElementById("cert-appeal-count");
+    const appealSuccessBanner = document.getElementById("cert-appeal-success");
+    const submitAppealBtn = document.getElementById("btn-submit-appeal");
+    const ineligibleBackBtn = document.getElementById("btn-ineligible-back");
+    const feedbackView = document.getElementById("cert-feedback-view");
+    const fbVerifiedBadge = document.getElementById("fb-verified-badge");
+    const fbPeanutMeter = document.getElementById("fb-peanut-meter");
+    const fbPeanutStatus = document.getElementById("fb-peanut-status");
+    const fbRatingGroup = document.getElementById("fb-rating-group");
+    const fbWellGroup = document.getElementById("fb-well-group");
+    const fbImproveWrap = document.getElementById("fb-improve-wrap");
+    const fbImproveGroup = document.getElementById("fb-improve-group");
+    const fbBagStatus = document.getElementById("fb-bag-status");
+    const fbFutureGroup = document.getElementById("fb-future-group");
+    const fbNoteInput = document.getElementById("fb-note");
+    const fbNoteCount = document.getElementById("fb-note-count");
+    const fbSubmitBtn = document.getElementById("btn-submit-feedback");
     const resultView = document.getElementById("cert-result-view");
+    const thanksBanner = document.getElementById("cert-feedback-thanks");
+    const goodiesNote = document.getElementById("cert-goodies-note");
+    const progressStep = document.getElementById("cert-progress-step");
+    const progressLabel = document.getElementById("cert-progress-label");
+    const progressFill = document.getElementById("cert-progress-fill");
     const tierBadge = document.getElementById("cert-tier-badge");
     const tokenDisplay = document.getElementById("cert-token-display");
     const previewImg = document.getElementById("cert-preview-img");
@@ -2546,6 +2653,8 @@
       getCertBtn.classList.remove("btn-get-cert-locked");
       getCertBtn.classList.add("btn-get-cert-active");
       getCertBtn.setAttribute("aria-disabled", "false");
+      getCertBtn.setAttribute("aria-controls", "cert-portal-overlay");
+      getCertBtn.setAttribute("title", "Verify your USN to reflect and download your certificate");
       const badge = getCertBtn.querySelector(".cert-lock-badge");
       if (badge) badge.textContent = "Available";
       getCertBtn.addEventListener("click", () => {
@@ -2604,55 +2713,47 @@
       });
     }
 
-    const copyTextSafe = async (txt) => {
+    const copyCertPngToClipboard = async () => {
       try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          await navigator.clipboard.writeText(txt);
+        const blob = dataUrlToPngBlob(currentCertDataUrl);
+        if (blob && navigator.clipboard && typeof navigator.clipboard.write === "function" && typeof ClipboardItem === "function") {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          return true;
         }
-      } catch (err) { /* ignore clipboard denial */ }
+      } catch (err) { /* ignore clipboard image write denial on unsupported browsers */ }
+      return false;
     };
 
-    const tryNativeImageShare = async (shareText) => {
-      const pngFile = dataUrlToPngFile(currentCertDataUrl, currentCertFileName);
-      if (!pngFile || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
-        return false;
+    const prepareSharePng = () => {
+      const tok = (currentCertData && currentCertData.token) || "local";
+      if (currentCertDataUrl && !autoDownloadedShareTokens.has(tok)) {
+        triggerCertPngDownload(currentCertDataUrl, currentCertFileName);
+        autoDownloadedShareTokens.add(tok);
       }
-      try {
-        if (!navigator.canShare({ files: [pngFile] })) return false;
-        await navigator.share({
-          files: [pngFile],
-          title: "RNSIT MUN Society — Plastic-Free Kadalekayi Parishe 2026 Certificate",
-          text: shareText
-        });
-        return true;
-      } catch (err) {
-        return err && err.name === "AbortError";
-      }
+      return copyCertPngToClipboard();
+    };
+
+    const flashShareBtnLabel = (btn, tempText, defaultText) => {
+      const labelEl = btn ? btn.querySelector(".cert-btn-text") : null;
+      if (!labelEl) return;
+      labelEl.textContent = tempText;
+      setTimeout(() => { labelEl.textContent = defaultText; }, 2800);
     };
 
     if (shareLinkedInBtn) {
-      shareLinkedInBtn.addEventListener("click", async () => {
+      shareLinkedInBtn.addEventListener("click", () => {
         if (!currentCertData) return;
         const { linkedInText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
-        await copyTextSafe(linkedInText);
-
-        const sharedNative = await tryNativeImageShare(linkedInText);
-        if (!sharedNative) {
-          // Desktop fallback: auto-save Certificate PNG once + open prefilled LinkedIn post composer
-          const tok = currentCertData.token || "local";
-          if (!autoDownloadedShareTokens.has(tok)) {
-            triggerCertPngDownload(currentCertDataUrl, currentCertFileName);
-            autoDownloadedShareTokens.add(tok);
-          }
-          const shareUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
-          window.open(shareUrl, "_blank", "noopener,noreferrer");
-        }
-
-        const labelEl = shareLinkedInBtn.querySelector(".cert-btn-text");
-        if (labelEl) {
-          labelEl.textContent = sharedNative ? "Shared!" : "PNG Saved • Attach";
-          setTimeout(() => { labelEl.textContent = "Share on LinkedIn"; }, 2600);
-        }
+        const shareUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
+        // Open synchronously inside click gesture so desktop and mobile never fall back to OS "open an app" sheet
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
+        prepareSharePng().then((copiedImg) => {
+          flashShareBtnLabel(
+            shareLinkedInBtn,
+            copiedImg ? "Copied PNG • Ctrl+V" : "PNG Saved • Attach",
+            "Share on LinkedIn"
+          );
+        });
         trackEvent("Certificate_Shared_LinkedIn");
       });
     }
@@ -2667,22 +2768,21 @@
     }
 
     if (shareWhatsAppBtn) {
-      shareWhatsAppBtn.addEventListener("click", async () => {
+      shareWhatsAppBtn.addEventListener("click", () => {
         if (!currentCertData) return;
         const { whatsAppText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
-        await copyTextSafe(whatsAppText);
-
-        const sharedNative = await tryNativeImageShare(whatsAppText);
-        if (!sharedNative) {
-          const waUrl = `https://wa.me/?text=${encodeURIComponent(whatsAppText)}`;
-          window.open(waUrl, "_blank", "noopener,noreferrer");
-        }
-
-        const labelEl = shareWhatsAppBtn.querySelector(".cert-btn-text");
-        if (labelEl && sharedNative) {
-          labelEl.textContent = "Shared!";
-          setTimeout(() => { labelEl.textContent = "Share on WhatsApp"; }, 2200);
-        }
+        const isMobileUa = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent || "");
+        const waBase = isMobileUa ? "https://api.whatsapp.com/send" : "https://web.whatsapp.com/send";
+        const waUrl = `${waBase}?text=${encodeURIComponent(whatsAppText)}`;
+        // Open WhatsApp Web directly on desktop (no app prompt) or WhatsApp directly on phone
+        window.open(waUrl, "_blank", "noopener,noreferrer");
+        prepareSharePng().then((copiedImg) => {
+          flashShareBtnLabel(
+            shareWhatsAppBtn,
+            copiedImg ? "Copied PNG • Ctrl+V" : "PNG Saved • Attach",
+            "Share on WhatsApp"
+          );
+        });
         trackEvent("Certificate_Shared_WhatsApp");
       });
     }
@@ -2703,6 +2803,394 @@
       });
     }
 
+    const createMiniSvg = (cls, w, h, children) => {
+      const svg = createSvgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: cls, fill: "none", "aria-hidden": "true" });
+      children.forEach((node) => svg.appendChild(node));
+      return svg;
+    };
+
+    if (fbPeanutMeter) {
+      fbPeanutMeter.querySelectorAll(".fb-peanut-pod").forEach((pod) => {
+        if (pod.childElementCount > 0) return;
+        pod.appendChild(createMiniSvg("fb-peanut-svg", 40, 56, [
+          createSvgEl("path", {
+            class: "fb-pn-shell",
+            d: "M20 3C13.5 3 8 8.5 8 15C8 20 11 23.5 13.5 26.5C11 29.5 8 33 8 38C8 46.5 13.5 53 20 53C26.5 53 32 46.5 32 38C32 33 29 29.5 26.5 26.5C29 23.5 32 20 32 15C32 8.5 26.5 3 20 3Z",
+            "stroke-width": "2.1",
+            "stroke-linejoin": "round"
+          }),
+          createSvgEl("path", { class: "fb-pn-detail", d: "M14 13C17 15 23 15 26 13", "stroke-width": "1.4", "stroke-linecap": "round" }),
+          createSvgEl("path", { class: "fb-pn-detail", d: "M13 20C16 22 24 22 27 20", "stroke-width": "1.4", "stroke-linecap": "round" }),
+          createSvgEl("path", { class: "fb-pn-detail", d: "M14 35C17 37 23 37 26 35", "stroke-width": "1.4", "stroke-linecap": "round" }),
+          createSvgEl("path", { class: "fb-pn-detail", d: "M13 42C16 44 24 44 27 42", "stroke-width": "1.4", "stroke-linecap": "round" })
+        ]));
+      });
+    }
+
+    if (fbFutureGroup) {
+      fbFutureGroup.querySelectorAll(".fb-bag-slot").forEach((slot) => {
+        if (slot.childElementCount > 0) return;
+        slot.appendChild(createMiniSvg("fb-bag-svg", 36, 32, [
+          createSvgEl("path", {
+            class: "fb-bg-body",
+            d: "M6 6 Q18 7.5 30 6 L31.5 28 C31.6 29.2 30.7 30 29.5 30 L6.5 30 C5.3 30 4.4 29.2 4.5 28 Z",
+            "stroke-width": "2",
+            "stroke-linejoin": "round"
+          }),
+          createSvgEl("line", { x1: "7", y1: "11", x2: "29", y2: "11", stroke: "currentColor", "stroke-width": "1.3", opacity: "0.45" })
+        ]));
+      });
+    }
+
+    let pendingCertRecord = null;
+    let pendingIneligibleContext = null;
+    const fbState = {
+      rating: 0,
+      ratingLabel: "",
+      workedWell: new Set(),
+      couldImprove: new Set(),
+      future: 0
+    };
+
+    const setPortalStage = (stage) => {
+      if (formLookup) {
+        if (stage === "lookup") formLookup.removeAttribute("hidden");
+        else formLookup.setAttribute("hidden", "true");
+      }
+      if (ineligibleView) {
+        if (stage === "ineligible") ineligibleView.removeAttribute("hidden");
+        else ineligibleView.setAttribute("hidden", "true");
+      }
+      if (feedbackView) {
+        if (stage === "feedback") feedbackView.removeAttribute("hidden");
+        else feedbackView.setAttribute("hidden", "true");
+      }
+      if (resultView) {
+        if (stage === "certificate") resultView.removeAttribute("hidden");
+        else resultView.setAttribute("hidden", "true");
+      }
+      if (stage !== "certificate") {
+        currentCertDataUrl = "";
+      }
+      if (progressStep && progressLabel && progressFill) {
+        if (stage === "lookup") {
+          progressStep.textContent = "Step 1 of 2";
+          progressLabel.textContent = "Verify your USN";
+          progressFill.style.width = "35%";
+        } else if (stage === "ineligible") {
+          progressStep.textContent = "Eligibility Notice";
+          progressLabel.textContent = "Review or Appeal";
+          progressFill.style.width = "50%";
+        } else if (stage === "feedback") {
+          progressStep.textContent = "Step 2 of 2";
+          progressLabel.textContent = "Quick reflection";
+          progressFill.style.width = "72%";
+        } else {
+          progressStep.textContent = "Completed";
+          progressLabel.textContent = "Certificate unlocked";
+          progressFill.style.width = "100%";
+        }
+      }
+    };
+
+    const resetAppealView = (ctx) => {
+      pendingIneligibleContext = ctx;
+      if (ineligibleMeta) {
+        ineligibleMeta.textContent = `USN: ${ctx.usn}${ctx.reason ? ` — ${ctx.reason}` : ""}`;
+      }
+      if (appealTextInput) {
+        appealTextInput.value = "";
+        appealTextInput.disabled = false;
+        clearInputError("cert-appeal-text");
+      }
+      if (appealCount) appealCount.textContent = "0 / 350";
+      if (appealSuccessBanner) {
+        appealSuccessBanner.setAttribute("hidden", "true");
+        appealSuccessBanner.textContent = "";
+      }
+      if (submitAppealBtn) {
+        submitAppealBtn.removeAttribute("hidden");
+        submitAppealBtn.disabled = false;
+      }
+    };
+
+    const updateFeedbackButtonState = (isRetry) => {
+      if (!fbSubmitBtn) return;
+      const needsImprove = fbState.rating > 0 && fbState.rating <= 3;
+      const improveOk = !needsImprove || fbState.couldImprove.size > 0;
+      const ready = Boolean(fbState.rating >= 1 && fbState.workedWell.size > 0 && improveOk && fbState.future >= 1);
+      fbSubmitBtn.classList.toggle("is-incomplete", !ready);
+      const labelEl = fbSubmitBtn.querySelector(".btn-label");
+      if (labelEl) {
+        labelEl.textContent = isRetry
+          ? "Retry & Unlock Certificate"
+          : ready
+            ? "Save Reflection & View Certificate"
+            : "Complete Required Questions to Unlock";
+      }
+    };
+
+    const resetFeedbackForm = () => {
+      fbState.rating = 0;
+      fbState.ratingLabel = "";
+      fbState.workedWell.clear();
+      fbState.couldImprove.clear();
+      fbState.future = 0;
+      if (fbPeanutMeter) {
+        fbPeanutMeter.querySelectorAll(".fb-peanut-pod").forEach((pod) => pod.classList.remove("is-roasted", "is-vibrating"));
+      }
+      if (fbPeanutStatus) fbPeanutStatus.textContent = "Select 1–5";
+      if (fbRatingGroup) {
+        fbRatingGroup.querySelectorAll(".fb-choice-row").forEach((btn) => {
+          btn.classList.remove("is-selected");
+          btn.setAttribute("aria-checked", "false");
+        });
+      }
+      if (fbWellGroup) {
+        fbWellGroup.querySelectorAll(".fb-chip").forEach((btn) => {
+          btn.classList.remove("is-selected");
+          btn.setAttribute("aria-pressed", "false");
+        });
+      }
+      if (fbImproveGroup) {
+        fbImproveGroup.querySelectorAll(".fb-chip").forEach((btn) => {
+          btn.classList.remove("is-selected");
+          btn.setAttribute("aria-pressed", "false");
+        });
+      }
+      if (fbImproveWrap) fbImproveWrap.setAttribute("hidden", "true");
+      if (fbBagStatus) fbBagStatus.textContent = "Select 1–5";
+      if (fbFutureGroup) {
+        fbFutureGroup.querySelectorAll(".fb-scale-btn").forEach((btn) => {
+          btn.classList.remove("is-selected", "is-filled-bag");
+          btn.setAttribute("aria-checked", "false");
+        });
+      }
+      if (fbNoteInput) fbNoteInput.value = "";
+      if (fbNoteCount) fbNoteCount.textContent = "0 / 150";
+      clearInputError("fb-rating");
+      clearInputError("fb-well");
+      clearInputError("fb-improve");
+      clearInputError("fb-future");
+      updateFeedbackButtonState(false);
+    };
+
+    const revealCertificateResult = async (cert, showThanks) => {
+      currentCertData = cert;
+      const { name: tierName, theme } = resolveClientCertTheme(cert);
+      currentCertDataUrl = await renderCertificateCanvas(cert);
+      currentCertVerifyUrl = buildCertVerifyUrl(cert.token);
+      currentCertFileName = `RNSIT_MUNSoc_Certificate_${cert.token || cert.usn}.png`;
+
+      if (previewImg) previewImg.src = currentCertDataUrl;
+      if (tierBadge) {
+        tierBadge.textContent = formatCertTierLabel(cert, tierName);
+        tierBadge.className = `cert-tier-pill ${theme.badgeClass}`.trim();
+      }
+      if (tokenDisplay) tokenDisplay.textContent = cert.token || "VERIFIED";
+      if (thanksBanner) {
+        if (showThanks) thanksBanner.removeAttribute("hidden");
+        else thanksBanner.setAttribute("hidden", "true");
+      }
+      if (goodiesNote) {
+        const verifiedBags = parseInt(cert.verifiedBags, 10) || 0;
+        if (verifiedBags >= (CONFIG.CHAMPION_MIN_BAGS || 20)) {
+          goodiesNote.removeAttribute("hidden");
+        } else {
+          goodiesNote.setAttribute("hidden", "true");
+        }
+      }
+
+      setPortalStage("certificate");
+      trackEvent("Certificate_Generated", { tier: tierName, bags: cert.verifiedBags });
+    };
+
+    const selectRating = (val, animatePod) => {
+      const targetBtn = fbRatingGroup
+        ? fbRatingGroup.querySelector(`.fb-choice-row[data-rating="${val}"]`)
+        : null;
+      const label = targetBtn ? (targetBtn.getAttribute("data-label") || "") : "";
+      fbState.rating = val;
+      fbState.ratingLabel = label;
+
+      if (fbPeanutMeter) {
+        fbPeanutMeter.querySelectorAll(".fb-peanut-pod").forEach((pod) => {
+          const pVal = parseInt(pod.getAttribute("data-rating"), 10) || 0;
+          pod.classList.toggle("is-roasted", pVal <= val);
+          if (animatePod && pVal === val) {
+            pod.classList.add("is-vibrating");
+            setTimeout(() => pod.classList.remove("is-vibrating"), 420);
+          }
+        });
+      }
+      if (fbPeanutStatus) {
+        fbPeanutStatus.textContent = `${val} / 5`;
+      }
+
+      if (fbRatingGroup) {
+        fbRatingGroup.querySelectorAll(".fb-choice-row").forEach((other) => {
+          const rVal = parseInt(other.getAttribute("data-rating"), 10) || 0;
+          const active = rVal === val;
+          other.classList.toggle("is-selected", active);
+          other.setAttribute("aria-checked", active ? "true" : "false");
+        });
+      }
+
+      if (fbImproveWrap) {
+        if (val > 0 && val <= 3) {
+          fbImproveWrap.removeAttribute("hidden");
+        } else {
+          fbImproveWrap.setAttribute("hidden", "true");
+          fbState.couldImprove.clear();
+          clearInputError("fb-improve");
+          if (fbImproveGroup) {
+            fbImproveGroup.querySelectorAll(".fb-chip").forEach((c) => {
+              c.classList.remove("is-selected");
+              c.setAttribute("aria-pressed", "false");
+            });
+          }
+        }
+      }
+      clearInputError("fb-rating");
+      updateFeedbackButtonState(false);
+    };
+
+    if (fbPeanutMeter) {
+      fbPeanutMeter.querySelectorAll(".fb-peanut-pod").forEach((pod) => {
+        pod.addEventListener("click", () => {
+          const val = parseInt(pod.getAttribute("data-rating"), 10) || 0;
+          if (val >= 1 && val <= 5) selectRating(val, true);
+        });
+      });
+    }
+
+    if (fbRatingGroup) {
+      fbRatingGroup.querySelectorAll(".fb-choice-row").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const val = parseInt(btn.getAttribute("data-rating"), 10) || 0;
+          if (val >= 1 && val <= 5) selectRating(val, true);
+        });
+      });
+    }
+
+    const bindChipGroup = (groupEl, targetSet, errorKey) => {
+      if (!groupEl) return;
+      groupEl.querySelectorAll(".fb-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const val = chip.getAttribute("data-value") || "";
+          if (!val) return;
+          if (targetSet.has(val)) {
+            targetSet.delete(val);
+            chip.classList.remove("is-selected");
+            chip.setAttribute("aria-pressed", "false");
+          } else {
+            targetSet.add(val);
+            chip.classList.add("is-selected");
+            chip.setAttribute("aria-pressed", "true");
+          }
+          if (errorKey) clearInputError(errorKey);
+          updateFeedbackButtonState(false);
+        });
+      });
+    };
+    bindChipGroup(fbWellGroup, fbState.workedWell, "fb-well");
+    bindChipGroup(fbImproveGroup, fbState.couldImprove, "fb-improve");
+
+    if (fbFutureGroup) {
+      fbFutureGroup.querySelectorAll(".fb-scale-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const val = parseInt(btn.getAttribute("data-scale"), 10) || 0;
+          fbState.future = val;
+          fbFutureGroup.querySelectorAll(".fb-scale-btn").forEach((other) => {
+            const sVal = parseInt(other.getAttribute("data-scale"), 10) || 0;
+            const active = sVal === val;
+            other.classList.toggle("is-selected", active);
+            other.classList.toggle("is-filled-bag", sVal <= val);
+            other.setAttribute("aria-checked", active ? "true" : "false");
+          });
+          if (fbBagStatus) {
+            fbBagStatus.textContent = `${val} / 5`;
+          }
+          clearInputError("fb-future");
+          updateFeedbackButtonState(false);
+        });
+      });
+    }
+
+    if (fbNoteInput && fbNoteCount) {
+      fbNoteInput.addEventListener("input", () => {
+        fbNoteCount.textContent = `${fbNoteInput.value.length} / 150`;
+      });
+    }
+
+    if (feedbackView) {
+      feedbackView.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        hideAlert(alertEl);
+
+        if (!pendingCertRecord || !pendingCertRecord.usn) {
+          showAlert(alertEl, "error", "Session expired. Please verify your USN again.");
+          setPortalStage("lookup");
+          return;
+        }
+
+        let hasErr = false;
+        if (fbState.rating < 1 || fbState.rating > 5) {
+          showInputError("fb-rating", "Please select an overall experience rating (1–5).");
+          hasErr = true;
+        }
+        if (fbState.workedWell.size === 0) {
+          showInputError("fb-well", "Please choose at least one aspect that worked well.");
+          hasErr = true;
+        }
+        if (fbState.rating > 0 && fbState.rating <= 3 && fbState.couldImprove.size === 0) {
+          showInputError("fb-improve", "Required for ratings 3 or below: please select at least one area to improve.");
+          hasErr = true;
+        }
+        if (fbState.future < 1 || fbState.future > 5) {
+          showInputError("fb-future", "Please select a 1–5 rating.");
+          hasErr = true;
+        }
+        if (hasErr) {
+          showAlert(alertEl, "error", "Please complete the highlighted required reflection items before unlocking your certificate.");
+          return;
+        }
+
+        const noteVal = fbNoteInput ? fbNoteInput.value.trim().slice(0, 150) : "";
+        const payload = {
+          action: "submit_feedback",
+          usn: pendingCertRecord.usn,
+          overallRating: fbState.rating,
+          ratingLabel: fbState.ratingLabel,
+          workedWell: Array.from(fbState.workedWell),
+          couldImprove: fbState.rating <= 3 ? Array.from(fbState.couldImprove) : [],
+          futureLikelihood: fbState.future,
+          optionalNote: noteVal
+        };
+
+        setButtonLoading(fbSubmitBtn, true, "Saving reflection...");
+        try {
+          const fbRes = await sendToBackend(payload, {
+            maxRetries: 3,
+            onRetry: (attempt) => updateButtonLoadingLabel(fbSubmitBtn, `High demand — retrying (${attempt}/3)...`)
+          });
+          if (!fbRes || fbRes.status !== "success") {
+            showAlert(alertEl, "error", (fbRes && fbRes.message) || "Could not save your reflection right now. Your selections are preserved — please tap Retry.");
+            updateFeedbackButtonState(true);
+            return;
+          }
+          trackEvent("Feedback_Submitted", { rating: fbState.rating, future: fbState.future });
+          await revealCertificateResult(pendingCertRecord, true);
+        } catch (err) {
+          showAlert(alertEl, "error", "High traffic or connection drop while saving reflection. Your responses are saved below — tap Retry.");
+          updateFeedbackButtonState(true);
+        } finally {
+          setButtonLoading(fbSubmitBtn, false);
+          updateFeedbackButtonState(Boolean(alertEl && !alertEl.hasAttribute("hidden")));
+        }
+      });
+    }
+
     if (!formLookup) return;
 
     formLookup.addEventListener("submit", async (e) => {
@@ -2718,41 +3206,117 @@
         return;
       }
 
-      setButtonLoading(fetchBtn, true, "Generating Certificate...");
+      setButtonLoading(fetchBtn, true, "Verifying USN...");
       try {
         const res = await sendToBackend(
           { action: "get_certificate", usn, fullName },
-          { maxRetries: 1 }
+          {
+            maxRetries: 3,
+            onRetry: (attempt) => updateButtonLoadingLabel(fetchBtn, `High traffic — retrying (${attempt}/3)...`)
+          }
         );
 
         if (!res || res.status !== "success" || !res.certificate) {
-          showAlert(alertEl, "error", (res && res.message) || "Certificate is unavailable for this USN.");
+          resetAppealView({
+            usn,
+            fullName,
+            code: (res && res.code) || "UNAVAILABLE",
+            reason: (res && res.message) || "Certificate is unavailable for this USN."
+          });
+          setPortalStage("ineligible");
           return;
         }
 
         const cert = res.certificate;
-        currentCertData = cert;
-        const { name: tierName, theme } = resolveClientCertTheme(cert);
-        currentCertDataUrl = await renderCertificateCanvas(cert);
-        currentCertVerifyUrl = buildCertVerifyUrl(cert.token);
-        currentCertFileName = `RNSIT_MUNSoc_Certificate_${cert.token || usn}.png`;
+        pendingCertRecord = cert;
 
-        if (previewImg) previewImg.src = currentCertDataUrl;
-        if (tierBadge) {
-          tierBadge.textContent = formatCertTierLabel(cert, tierName);
-          tierBadge.className = `cert-tier-pill ${theme.badgeClass}`.trim();
+        // If feedback has already been recorded for this USN, proceed directly without duplicate entry
+        if (res.feedbackSubmitted === true) {
+          await revealCertificateResult(cert, false);
+          return;
         }
-        if (tokenDisplay) tokenDisplay.textContent = cert.token || "VERIFIED";
 
-        formLookup.setAttribute("hidden", "true");
-        if (resultView) resultView.removeAttribute("hidden");
-        trackEvent("Certificate_Generated", { tier: tierName, bags: cert.verifiedBags });
+        // Otherwise show mandatory quick reflection step before unlocking certificate download
+        resetFeedbackForm();
+        if (fbVerifiedBadge) {
+          fbVerifiedBadge.textContent = `Reflecting as ${formatCertDisplayName(cert.fullName || cert.usn)} • ${cert.usn}`;
+        }
+        setPortalStage("feedback");
       } catch (err) {
-        showAlert(alertEl, "error", "Could not connect to certificate service. Please try again.");
+        showAlert(alertEl, "error", "High traffic right now. Please tap Continue again.");
       } finally {
         setButtonLoading(fetchBtn, false);
       }
     });
+
+    if (appealTextInput && appealCount) {
+      appealTextInput.addEventListener("input", () => {
+        appealCount.textContent = `${appealTextInput.value.length} / 350`;
+        clearInputError("cert-appeal-text");
+      });
+    }
+
+    if (ineligibleBackBtn) {
+      ineligibleBackBtn.addEventListener("click", () => {
+        hideAlert(alertEl);
+        setPortalStage("lookup");
+        if (usnInput) usnInput.focus();
+      });
+    }
+
+    if (appealForm) {
+      appealForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        hideAlert(alertEl);
+        clearInputError("cert-appeal-text");
+
+        if (!pendingIneligibleContext || !pendingIneligibleContext.usn) {
+          setPortalStage("lookup");
+          return;
+        }
+
+        const msg = appealTextInput ? appealTextInput.value.trim() : "";
+        if (!msg || msg.length < 5) {
+          showInputError("cert-appeal-text", "Please share a brief explanation (at least 5 characters) before submitting an appeal.");
+          return;
+        }
+
+        setButtonLoading(submitAppealBtn, true, "Submitting appeal...");
+        try {
+          const apRes = await sendToBackend(
+            {
+              action: "submit_appeal",
+              usn: pendingIneligibleContext.usn,
+              fullName: pendingIneligibleContext.fullName || "",
+              lookupStatus: pendingIneligibleContext.code || "UNAVAILABLE",
+              lookupReason: pendingIneligibleContext.reason || "",
+              appealMessage: msg
+            },
+            {
+              maxRetries: 3,
+              onRetry: (attempt) => updateButtonLoadingLabel(submitAppealBtn, `High traffic — retrying (${attempt}/3)...`)
+            }
+          );
+
+          if (!apRes || apRes.status !== "success") {
+            showAlert(alertEl, "error", (apRes && apRes.message) || "Could not submit your appeal right now. Please tap Appeal to try again.");
+            return;
+          }
+
+          if (appealTextInput) appealTextInput.disabled = true;
+          if (submitAppealBtn) submitAppealBtn.setAttribute("hidden", "true");
+          if (appealSuccessBanner) {
+            appealSuccessBanner.textContent = apRes.message || "Appeal recorded for review. Official updates will be sent via your college email-id.";
+            appealSuccessBanner.removeAttribute("hidden");
+          }
+          trackEvent("Certificate_Appeal_Submitted", { code: pendingIneligibleContext.code });
+        } catch (err) {
+          showAlert(alertEl, "error", "High traffic right now. Your text is preserved — please tap Appeal again.");
+        } finally {
+          setButtonLoading(submitAppealBtn, false);
+        }
+      });
+    }
   }
 
   function setupPeanutModal(openBtnId, closeBtnId, overlayId, analyticsEvent) {
@@ -2906,6 +3470,7 @@
     if (payload.action === "get_certificate") {
       return {
         status: "success",
+        feedbackSubmitted: false,
         certificate: {
           fullName: payload.fullName || "RNSIT Verified Participant",
           usn: payload.usn,
@@ -2916,6 +3481,14 @@
           token: "KP26-DEMO-7F3A-91C4",
           issuedAt: new Date().toISOString()
         }
+      };
+    }
+
+    if (payload.action === "submit_feedback") {
+      return {
+        status: "success",
+        duplicate: false,
+        message: "Thank you for being part of it."
       };
     }
 

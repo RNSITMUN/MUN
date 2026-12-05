@@ -24,6 +24,8 @@ const CONFIG = {
   REGISTRATION_SHEET: "Registration",
   SUBMISSIONS_SHEET: "Submissions",
   CERTIFICATES_SHEET: "Certificates",
+  FEEDBACK_SHEET: "Feedback",
+  APPEALS_SHEET: "Appeals",
   DRIVE_FOLDER_NAME: "Kadalekayi_Parishe_2026_Uploads",
   REGISTRATION_OPEN: false,
   SUBMISSIONS_OPEN: false,
@@ -86,10 +88,14 @@ function doPost(e) {
       return handleGetCertificate(payload);
     } else if (action === "verify_certificate") {
       return handleVerifyCertificate(payload);
+    } else if (action === "submit_feedback") {
+      return handleSubmitFeedback(payload);
+    } else if (action === "submit_appeal") {
+      return handleSubmitAppeal(payload);
     } else {
       return createJsonResponse({
         status: "error",
-        message: "Invalid action specified. Supported: register, submit_bags, check_registration, get_leaderboard, get_certificate, verify_certificate"
+        message: "Invalid action specified. Supported: register, submit_bags, check_registration, get_leaderboard, get_certificate, verify_certificate, submit_feedback, submit_appeal"
       }, 400);
     }
 
@@ -105,9 +111,9 @@ function doPost(e) {
  * Shared script-lock wrapper so concurrent Sheet reads + writes never drop or overwrite rows.
  * Throws if lock cannot be acquired within 15s so the client retries gracefully.
  */
-function withScriptLock(fn) {
+function withScriptLock(fn, timeoutMs) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) {
+  if (!lock.tryLock(timeoutMs || 22000)) {
     return createJsonResponse({
       status: "error",
       code: "SERVER_BUSY",
@@ -124,6 +130,23 @@ function withScriptLock(fn) {
       lock.releaseLock();
     } catch (relErr) { /* ignore release error */ }
   }
+}
+
+function readScriptCacheJson(key) {
+  try {
+    if (typeof CacheService === "undefined") return null;
+    const raw = CacheService.getScriptCache().get(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeScriptCacheJson(key, val, ttlSec) {
+  try {
+    if (typeof CacheService === "undefined") return;
+    CacheService.getScriptCache().put(key, JSON.stringify(val), ttlSec || 60);
+  } catch (e) { /* non-fatal */ }
 }
 
 /**
@@ -1048,6 +1071,78 @@ function resolveRowCertMetrics(row, cols) {
   return { verifiedBags: verifiedBags, rank: rank, position: position, tier: tier, existingTierRaw: existingTierRaw };
 }
 
+function findCertRowByUsn(certSheet, usn) {
+  const setupHeaders = certSheet.getLastColumn() > 0
+    ? certSheet.getRange(1, 1, 1, certSheet.getLastColumn()).getValues()[0].map(String)
+    : [];
+  const cols = buildCertHeaderIndexMap(setupHeaders);
+  const rows = certSheet.getDataRange().getValues();
+  let matchRowIdx = -1;
+  const existingTokens = {};
+  for (let i = 1; i < rows.length; i++) {
+    const rowToken = cols.token !== -1 ? String(rows[i][cols.token] || "").trim().toUpperCase() : "";
+    if (rowToken) existingTokens[rowToken] = true;
+    const rowUsn = cols.usn !== -1 ? String(rows[i][cols.usn] || "").trim().toUpperCase() : "";
+    if (rowUsn === usn && matchRowIdx === -1) {
+      matchRowIdx = i;
+    }
+  }
+  return { rows: rows, cols: cols, matchRowIdx: matchRowIdx, existingTokens: existingTokens };
+}
+
+function validateCertLookupMatch(found, usn, fullNameInput) {
+  if (found.matchRowIdx === -1) {
+    return {
+      errorResponse: createJsonResponse({
+        status: "error",
+        code: "NOT_FOUND",
+        message: "No verified record found for USN " + usn + ". Certificates are issued only for verified submissions."
+      })
+    };
+  }
+
+  const cols = found.cols;
+  const row = found.rows[found.matchRowIdx];
+  const rowStatus = cols.status !== -1 ? String(row[cols.status] || "").trim() : "";
+  if (!isApprovedCertificateStatus(rowStatus)) {
+    return {
+      errorResponse: createJsonResponse({
+        status: "error",
+        code: "UNVERIFIED",
+        message: "Certificate cannot be generated for USN " + usn + " (Status: " + (rowStatus || "Unverified") + ")."
+      })
+    };
+  }
+
+  const rowName = cols.name !== -1 ? String(row[cols.name] || "").trim() : "";
+  if (fullNameInput) {
+    const normIn = normalizeCertName(fullNameInput);
+    const normSheet = normalizeCertName(rowName);
+    if (normIn.length < 2 || (normSheet && normSheet.indexOf(normIn) === -1 && normIn.indexOf(normSheet) === -1)) {
+      return {
+        errorResponse: createJsonResponse({
+          status: "error",
+          code: "NAME_MISMATCH",
+          message: "Full Name does not match our verified record for USN " + usn + "."
+        })
+      };
+    }
+  }
+
+  const metrics = resolveRowCertMetrics(row, cols);
+  if (metrics.verifiedBags < 3) {
+    return {
+      errorResponse: createJsonResponse({
+        status: "error",
+        code: "MIN_BAGS_NOT_MET",
+        message: "Minimum 3 verified bags are required for a certificate."
+      })
+    };
+  }
+
+  return { row: row, rowName: rowName, metrics: metrics };
+}
+
 function handleGetCertificate(data) {
   const usn = String(data.usn || "").trim().toUpperCase();
   const fullNameInput = String(data.fullName || "").trim();
@@ -1059,130 +1154,400 @@ function handleGetCertificate(data) {
     });
   }
 
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
+  if (!certSheet || certSheet.getLastRow() < 2) {
+    return createJsonResponse({
+      status: "error",
+      code: "NOT_RELEASED",
+      message: "Verified certificates are not available in the sheet yet."
+    });
+  }
+
+  // Fast lock-free read path first so hundreds of concurrent lookups don't queue on ScriptLock
+  const preFound = findCertRowByUsn(certSheet, usn);
+  const preCheck = validateCertLookupMatch(preFound, usn, fullNameInput);
+  if (preCheck.errorResponse) {
+    return preCheck.errorResponse;
+  }
+
+  const preCols = preFound.cols;
+  const preRow = preCheck.row;
+  const preMetrics = preCheck.metrics;
+  const existingToken = preCols.token !== -1 ? String(preRow[preCols.token] || "").trim().toUpperCase() : "";
+  const existingPos = preCols.position !== -1 ? String(preRow[preCols.position] || "").trim() : "";
+  const needsWrite = !existingToken
+    || (preCols.tier !== -1 && preMetrics.existingTierRaw !== preMetrics.tier)
+    || (preCols.position !== -1 && preMetrics.position && existingPos !== preMetrics.position);
+
+  // If token & metadata are already minted, avoid blocking readers on heavy ScriptLock contention
+  if (!needsWrite) {
+    const issuedVal = preCols.generatedAt !== -1 ? preRow[preCols.generatedAt] : null;
+    const issuedIso = issuedVal instanceof Date ? issuedVal.toISOString() : new Date().toISOString();
+    const rowNum = preFound.matchRowIdx + 1;
+    if (preCols.downloads !== -1 && typeof LockService !== "undefined") {
+      try {
+        const fastLock = LockService.getScriptLock();
+        if (fastLock.tryLock(1500)) {
+          try {
+            const curDl = parseInt(certSheet.getRange(rowNum, preCols.downloads + 1).getValue(), 10) || 0;
+            certSheet.getRange(rowNum, preCols.downloads + 1).setValue(curDl + 1).setNumberFormat("0");
+            SpreadsheetApp.flush();
+          } finally {
+            fastLock.releaseLock();
+          }
+        }
+      } catch (cntErr) { /* best-effort counter under burst */ }
+    }
+
+    const fbDone = hasFeedbackForUsn(ss, usn);
+    return createJsonResponse({
+      status: "success",
+      feedbackSubmitted: fbDone,
+      certificate: {
+        fullName: preCheck.rowName,
+        usn: usn,
+        branch: preCols.branch !== -1 ? String(preRow[preCols.branch] || "").trim() : "",
+        verifiedBags: preMetrics.verifiedBags,
+        rank: preMetrics.rank,
+        position: preMetrics.position,
+        tier: preMetrics.tier,
+        token: existingToken,
+        issuedAt: issuedIso
+      }
+    });
+  }
+
+  // First-time token minting or metadata upgrade acquires ScriptLock safely
   return withScriptLock(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
-    if (!certSheet || certSheet.getLastRow() < 2) {
-      return createJsonResponse({
-        status: "error",
-        code: "NOT_RELEASED",
-        message: "Verified certificates are not available in the sheet yet."
-      });
-    }
-
     const setup = ensureCertificatesSheet(ss);
-    const headers = setup.headers;
-    const cols = buildCertHeaderIndexMap(headers);
-    const rows = certSheet.getDataRange().getValues();
+    const cols = buildCertHeaderIndexMap(setup.headers);
+    const found = findCertRowByUsn(certSheet, usn);
+    const check = validateCertLookupMatch(found, usn, fullNameInput);
+    if (check.errorResponse) return check.errorResponse;
 
-    let matchRowIdx = -1;
-    const existingTokens = {};
-    for (let i = 1; i < rows.length; i++) {
-      const rowToken = cols.token !== -1 ? String(rows[i][cols.token] || "").trim().toUpperCase() : "";
-      if (rowToken) existingTokens[rowToken] = true;
-      const rowUsn = cols.usn !== -1 ? String(rows[i][cols.usn] || "").trim().toUpperCase() : "";
-      if (rowUsn === usn && matchRowIdx === -1) {
-        matchRowIdx = i;
-      }
-    }
-
-    if (matchRowIdx === -1) {
-      return createJsonResponse({
-        status: "error",
-        code: "NOT_FOUND",
-        message: "No verified record found for USN " + usn + ". Certificates are issued only for verified submissions."
-      });
-    }
-
-    const row = rows[matchRowIdx];
-    const rowStatus = cols.status !== -1 ? String(row[cols.status] || "").trim() : "";
-    if (!isApprovedCertificateStatus(rowStatus)) {
-      return createJsonResponse({
-        status: "error",
-        code: "UNVERIFIED",
-        message: "Certificate cannot be generated for USN " + usn + " (Status: " + (rowStatus || "Unverified") + ")."
-      });
-    }
-
-    const rowName = cols.name !== -1 ? String(row[cols.name] || "").trim() : "";
-    if (fullNameInput) {
-      const normIn = normalizeCertName(fullNameInput);
-      const normSheet = normalizeCertName(rowName);
-      if (normIn.length < 2 || (normSheet && normSheet.indexOf(normIn) === -1 && normIn.indexOf(normSheet) === -1)) {
-        return createJsonResponse({
-          status: "error",
-          code: "NAME_MISMATCH",
-          message: "Full Name does not match our verified record for USN " + usn + "."
-        });
-      }
-    }
-
+    const row = check.row;
+    const metrics = check.metrics;
     const branch = cols.branch !== -1 ? String(row[cols.branch] || "").trim() : "";
-    const metrics = resolveRowCertMetrics(row, cols);
-    const verifiedBags = metrics.verifiedBags;
-    const rank = metrics.rank;
-    const position = metrics.position;
-    const tier = metrics.tier;
-
-    if (verifiedBags < 3) {
-      return createJsonResponse({
-        status: "error",
-        code: "MIN_BAGS_NOT_MET",
-        message: "Minimum 3 verified bags are required for a certificate."
-      });
-    }
-
-    const rowNum = matchRowIdx + 1;
+    const rowNum = found.matchRowIdx + 1;
     let token = cols.token !== -1 ? String(row[cols.token] || "").trim().toUpperCase() : "";
     let issuedAtVal = cols.generatedAt !== -1 ? row[cols.generatedAt] : null;
     const now = new Date();
 
-    // Prevent duplicate certificate issuance: reuse existing token & Generated At, increment count only
     if (!token) {
-      token = generateUnguessableToken(existingTokens);
+      token = generateUnguessableToken(found.existingTokens);
       issuedAtVal = now;
       if (cols.token !== -1) certSheet.getRange(rowNum, cols.token + 1).setValue(token);
       if (cols.generatedAt !== -1) certSheet.getRange(rowNum, cols.generatedAt + 1).setValue(issuedAtVal);
     }
-    if (cols.tier !== -1 && metrics.existingTierRaw !== tier) {
-      certSheet.getRange(rowNum, cols.tier + 1).setValue(tier);
+    if (cols.tier !== -1 && metrics.existingTierRaw !== metrics.tier) {
+      certSheet.getRange(rowNum, cols.tier + 1).setValue(metrics.tier);
     }
-    if (cols.position !== -1 && position && String(row[cols.position] || "").trim() !== position) {
-      certSheet.getRange(rowNum, cols.position + 1).setValue(position);
+    if (cols.position !== -1 && metrics.position && String(row[cols.position] || "").trim() !== metrics.position) {
+      certSheet.getRange(rowNum, cols.position + 1).setValue(metrics.position);
     }
-
     if (cols.downloads !== -1) {
       const prevDl = parseInt(row[cols.downloads], 10) || 0;
-      const dlRange = certSheet.getRange(rowNum, cols.downloads + 1);
-      dlRange.setValue(prevDl + 1);
-      dlRange.setNumberFormat("0");
+      certSheet.getRange(rowNum, cols.downloads + 1).setValue(prevDl + 1).setNumberFormat("0");
     }
 
     SpreadsheetApp.flush();
 
     const issuedIso = issuedAtVal instanceof Date ? issuedAtVal.toISOString() : now.toISOString();
+    const feedbackSubmitted = hasFeedbackForUsn(ss, usn);
 
     return createJsonResponse({
       status: "success",
+      feedbackSubmitted: feedbackSubmitted,
       certificate: {
-        fullName: rowName,
+        fullName: check.rowName,
         usn: usn,
         branch: branch,
-        verifiedBags: verifiedBags,
-        rank: rank,
-        position: position,
-        tier: tier,
+        verifiedBags: metrics.verifiedBags,
+        rank: metrics.rank,
+        position: metrics.position,
+        tier: metrics.tier,
         token: token,
         issuedAt: issuedIso
       }
     });
-  });
+  }, 25000);
+}
+
+function sanitizeSheetCellText(raw, maxLen) {
+  let clean = String(raw || "").replace(/[\r\n]+/g, " ").trim();
+  if (maxLen && clean.length > maxLen) {
+    clean = clean.slice(0, maxLen).trim();
+  }
+  if (/^[=+\-@]/.test(clean)) {
+    clean = "'" + clean;
+  }
+  return clean;
+}
+
+function ensureCanonicalSheet(ss, sheetName, canonicalHeaders) {
+  let sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+    sheet.appendRow(canonicalHeaders);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
+    return { sheet: sheet, headers: canonicalHeaders.slice() };
+  }
+
+  const lastCol = sheet.getLastColumn();
+  let headers = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(canonicalHeaders);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, canonicalHeaders.length).setFontWeight("bold").setBackground("#F4EFE6");
+    headers = canonicalHeaders.slice();
+  } else {
+    canonicalHeaders.forEach(function (colName) {
+      if (headers.indexOf(colName) === -1) {
+        headers.push(colName);
+        sheet.getRange(1, headers.length).setValue(colName).setFontWeight("bold").setBackground("#F4EFE6");
+      }
+    });
+  }
+  return { sheet: sheet, headers: headers };
+}
+
+function ensureFeedbackSheet(ss) {
+  return ensureCanonicalSheet(ss, CONFIG.FEEDBACK_SHEET, [
+    "Timestamp",
+    "USN",
+    "Full Name",
+    "Branch",
+    "Overall Rating",
+    "Rating Label",
+    "Worked Well",
+    "Could Improve",
+    "Future Participation (1-5)",
+    "Optional Note"
+  ]);
+}
+
+function ensureAppealsSheet(ss) {
+  return ensureCanonicalSheet(ss, CONFIG.APPEALS_SHEET, [
+    "Timestamp",
+    "USN",
+    "Submitted Name",
+    "Lookup Status",
+    "Lookup Reason",
+    "Appeal Message",
+    "Review Status"
+  ]);
+}
+
+function hasFeedbackForUsn(ss, usn) {
+  const targetUsn = String(usn || "").trim().toUpperCase();
+  if (!targetUsn) return false;
+
+  const fbSheet = ss.getSheetByName(CONFIG.FEEDBACK_SHEET);
+  if (!fbSheet || fbSheet.getLastRow() < 2) return false;
+  const rows = fbSheet.getDataRange().getValues();
+  const headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  const usnIdx = headers.indexOf("usn");
+  if (usnIdx === -1) return false;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][usnIdx] || "").trim().toUpperCase() === targetUsn) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function handleSubmitFeedback(data) {
+  const usn = String(data.usn || "").trim().toUpperCase();
+  const overallRating = parseInt(data.overallRating, 10) || 0;
+  const ratingLabel = String(data.ratingLabel || "").trim();
+  const workedWellList = Array.isArray(data.workedWell)
+    ? data.workedWell.map(function (v) { return String(v || "").trim(); }).filter(Boolean)
+    : [];
+  const couldImproveList = Array.isArray(data.couldImprove)
+    ? data.couldImprove.map(function (v) { return String(v || "").trim(); }).filter(Boolean)
+    : [];
+  const futureLikelihood = parseInt(data.futureLikelihood, 10) || 0;
+  const optionalNote = String(data.optionalNote || "").trim().slice(0, 150);
+
+  if (!usn) {
+    return createJsonResponse({ status: "error", message: "Verified USN is required." });
+  }
+  if (overallRating < 1 || overallRating > 5) {
+    return createJsonResponse({ status: "error", message: "Please select an overall experience rating (1-5)." });
+  }
+  if (workedWellList.length === 0) {
+    return createJsonResponse({ status: "error", message: "Please select at least one aspect that worked well." });
+  }
+  if (overallRating <= 3 && couldImproveList.length === 0) {
+    return createJsonResponse({ status: "error", message: "Please select at least one area that could be improved." });
+  }
+  if (futureLikelihood < 1 || futureLikelihood > 5) {
+    return createJsonResponse({ status: "error", message: "Please select how likely you are to join another initiative (1-5)." });
+  }
+
+  // Check verified registration + eligibility before acquiring lock
+
+  return withScriptLock(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
+    if (!certSheet || certSheet.getLastRow() < 2) {
+      return createJsonResponse({ status: "error", code: "UNVERIFIED", message: "Certificate record not found for USN " + usn + "." });
+    }
+
+    const certRows = certSheet.getDataRange().getValues();
+    const cols = buildCertHeaderIndexMap(certRows[0]);
+    let verifiedRow = null;
+    for (let i = 1; i < certRows.length; i++) {
+      const rowUsn = cols.usn !== -1 ? String(certRows[i][cols.usn] || "").trim().toUpperCase() : "";
+      if (rowUsn === usn) {
+        verifiedRow = certRows[i];
+        break;
+      }
+    }
+
+    const rowStatus = verifiedRow && cols.status !== -1 ? String(verifiedRow[cols.status] || "").trim() : "";
+    if (!verifiedRow || !isApprovedCertificateStatus(rowStatus)) {
+      return createJsonResponse({ status: "error", code: "UNVERIFIED", message: "Feedback can only be submitted for verified participants." });
+    }
+
+    const fbSetup = ensureFeedbackSheet(ss);
+    const fbSheet = fbSetup.sheet;
+    const fbHeaders = fbSetup.headers;
+
+    // Prevent duplicate feedback rows per USN
+    if (hasFeedbackForUsn(ss, usn)) {
+      return createJsonResponse({
+        status: "success",
+        duplicate: true,
+        message: "Thank you for being part of it."
+      });
+    }
+
+    const ratingNames = {
+      5: "Excellent - exceeded expectations",
+      4: "Very good - thoroughly enjoyed it",
+      3: "Good - met expectations",
+      2: "Fair - some aspects could improve",
+      1: "Poor - several aspects need attention"
+    };
+
+    const fullName = cols.name !== -1 ? String(verifiedRow[cols.name] || "").trim() : "";
+    const branch = cols.branch !== -1 ? String(verifiedRow[cols.branch] || "").trim() : "";
+
+    const rowDataMap = {
+      "Timestamp": new Date(),
+      "USN": usn,
+      "Full Name": fullName,
+      "Branch": branch,
+      "Overall Rating": overallRating,
+      "Rating Label": ratingLabel || ratingNames[overallRating] || String(overallRating),
+      "Worked Well": workedWellList.join(", "),
+      "Could Improve": overallRating <= 3 ? couldImproveList.join(", ") : "",
+      "Future Participation (1-5)": futureLikelihood,
+      "Optional Note": optionalNote
+    };
+
+    const orderedRow = fbHeaders.map(function (col) {
+      return rowDataMap.hasOwnProperty(col) ? rowDataMap[col] : "";
+    });
+    fbSheet.appendRow(orderedRow);
+
+    const lastRow = fbSheet.getLastRow();
+    ["Overall Rating", "Future Participation (1-5)"].forEach(function (numCol) {
+      const idx = fbHeaders.indexOf(numCol);
+      if (idx !== -1 && lastRow > 1) {
+        fbSheet.getRange(lastRow, idx + 1).setNumberFormat("0");
+      }
+    });
+
+    SpreadsheetApp.flush();
+
+    return createJsonResponse({
+      status: "success",
+      duplicate: false,
+      message: "Thank you for being part of it."
+    });
+  }, 25000);
+}
+
+function handleSubmitAppeal(data) {
+  const usn = String(data.usn || "").trim().toUpperCase();
+  const submittedName = sanitizeSheetCellText(data.fullName || "", 120);
+  const lookupStatus = sanitizeSheetCellText(data.lookupStatus || "UNAVAILABLE", 40);
+  const lookupReason = sanitizeSheetCellText(data.lookupReason || "", 240);
+  const appealMessage = sanitizeSheetCellText(data.appealMessage || "", 500);
+
+  if (!usn || !/^[0-9A-Z]{8,14}$/.test(usn)) {
+    return createJsonResponse({
+      status: "error",
+      message: "Valid USN is required to file an appeal."
+    });
+  }
+  if (!appealMessage || appealMessage.length < 5) {
+    return createJsonResponse({
+      status: "error",
+      message: "Please share a short explanation (at least 5 characters) for your appeal."
+    });
+  }
+
+  return withScriptLock(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const appealSetup = ensureAppealsSheet(ss);
+    const appealSheet = appealSetup.sheet;
+    const appealHeaders = appealSetup.headers;
+
+    // Prevent repeat spam from the same USN if an appeal row is already logged
+    if (appealSheet.getLastRow() >= 2) {
+      const existingRows = appealSheet.getDataRange().getValues();
+      const usnColIdx = appealHeaders.map(function (h) { return String(h).trim().toLowerCase(); }).indexOf("usn");
+      if (usnColIdx !== -1) {
+        for (let i = 1; i < existingRows.length; i++) {
+          if (String(existingRows[i][usnColIdx] || "").trim().toUpperCase() === usn) {
+            return createJsonResponse({
+              status: "success",
+              duplicate: true,
+              message: "An appeal for USN " + usn + " is already recorded for organizer review."
+            });
+          }
+        }
+      }
+    }
+
+    const rowDataMap = {
+      "Timestamp": new Date(),
+      "USN": usn,
+      "Submitted Name": submittedName,
+      "Lookup Status": lookupStatus,
+      "Lookup Reason": lookupReason,
+      "Appeal Message": appealMessage,
+      "Review Status": "PENDING"
+    };
+
+    const orderedRow = appealHeaders.map(function (col) {
+      return rowDataMap.hasOwnProperty(col) ? rowDataMap[col] : "";
+    });
+    appealSheet.appendRow(orderedRow);
+    SpreadsheetApp.flush();
+
+    return createJsonResponse({
+      status: "success",
+      duplicate: false,
+      message: "Appeal submitted for review. Updates will be sent to your college email-id if verified."
+    });
+  }, 25000);
 }
 
 function handleVerifyCertificate(data) {
   const token = String(data.token || "").trim().toUpperCase();
   if (!token) {
     return createJsonResponse({ status: "success", valid: false });
+  }
+
+  const cachedVerify = readScriptCacheJson("cert_tok_" + token);
+  if (cachedVerify) {
+    return createJsonResponse(cachedVerify);
   }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1210,7 +1575,7 @@ function handleVerifyCertificate(data) {
     const issuedVal = cols.generatedAt !== -1 ? rows[i][cols.generatedAt] : null;
 
     // Return verification details using opaque token — never expose raw USN in public verification API
-    return createJsonResponse({
+    const payload = {
       status: "success",
       valid: true,
       certificate: {
@@ -1223,7 +1588,9 @@ function handleVerifyCertificate(data) {
         token: rowToken,
         issuedAt: issuedVal instanceof Date ? issuedVal.toISOString() : ""
       }
-    });
+    };
+    writeScriptCacheJson("cert_tok_" + token, payload, 120);
+    return createJsonResponse(payload);
   }
 
   return createJsonResponse({ status: "success", valid: false });
