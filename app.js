@@ -2089,7 +2089,7 @@
     "Top 5 Winner": {
       tierKey: "top5",
       badgeClass: "tier-top5",
-      templateSrc: "assets/cert-top5.jpg",
+      templateSrc: "assets/cert-top5.jpg?v=2",
       ribbonText: "TOP 5 LEADERBOARD WINNER",
       headline: "Certificate of Appreciation",
       subHeadline: "TOP 5 SUSTAINABILITY LEADER",
@@ -2106,7 +2106,7 @@
     "Sustainability Champion": {
       tierKey: "champion",
       badgeClass: "tier-champion",
-      templateSrc: "assets/cert-champion.jpg",
+      templateSrc: "assets/cert-champion.jpg?v=2",
       ribbonText: "SUSTAINABILITY CHAMPION (20+ BAGS)",
       headline: "Certificate of Appreciation",
       subHeadline: "20+ NEWSPAPER BAGS ACHIEVEMENT",
@@ -2123,7 +2123,7 @@
     "Participant": {
       tierKey: "participant",
       badgeClass: "",
-      templateSrc: "assets/cert-participation.jpg",
+      templateSrc: "assets/cert-participation.jpg?v=2",
       ribbonText: "CERTIFICATE OF PARTICIPATION",
       headline: "Certificate of Participation",
       subHeadline: "VERIFIED ECO-ACTION CONTRIBUTOR",
@@ -2170,18 +2170,8 @@
       .join(" ");
   }
 
-  function triggerCertPngDownload(dataUrl, fileName) {
-    if (!dataUrl) return;
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = fileName || "RNSIT_MUNSoc_Certificate.png";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }
-
-  function dataUrlToPngFile(dataUrl, fileName) {
-    if (!dataUrl || typeof File !== "function") return null;
+  function dataUrlToPngBlob(dataUrl) {
+    if (!dataUrl || typeof Blob !== "function") return null;
     try {
       const parts = dataUrl.split(",");
       const byteStr = atob(parts[1] || "");
@@ -2189,10 +2179,36 @@
       for (let i = 0; i < byteStr.length; i++) {
         arr[i] = byteStr.charCodeAt(i);
       }
-      return new File([arr], fileName || "RNSIT_MUNSoc_Certificate.png", { type: "image/png" });
+      return new Blob([arr], { type: "image/png" });
     } catch (e) {
       return null;
     }
+  }
+
+  function triggerCertPngDownload(dataUrl, fileName) {
+    if (!dataUrl) return;
+    const blob = dataUrlToPngBlob(dataUrl);
+    const link = document.createElement("a");
+    let objectUrl = "";
+    if (blob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      objectUrl = URL.createObjectURL(blob);
+      link.href = objectUrl;
+    } else {
+      link.href = dataUrl;
+    }
+    link.download = fileName || "RNSIT_MUNSoc_Certificate.png";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    if (objectUrl) {
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 2500);
+    }
+  }
+
+  function dataUrlToPngFile(dataUrl, fileName) {
+    const blob = dataUrlToPngBlob(dataUrl);
+    if (!blob || typeof File !== "function") return null;
+    return new File([blob], fileName || "RNSIT_MUNSoc_Certificate.png", { type: "image/png" });
   }
 
   function buildShareMessages(cert, verifyUrl) {
@@ -2300,12 +2316,20 @@
   }
 
   async function renderCertificateCanvas(cert) {
-    // 2x upscale of the 1024x724 custom certificate templates so overlaid typography stays print-sharp
     const BASE_W = 1024;
     const BASE_H = 724;
-    const SCALE = 2;
-    const W = BASE_W * SCALE;
-    const H = BASE_H * SCALE;
+    const { name: tierName, theme } = resolveClientCertTheme(cert);
+    const verifiedBags = parseInt(cert.verifiedBags, 10) || 0;
+    const posOrdinal = formatPositionOrdinal(cert);
+    const recipientName = formatCertDisplayName(cert.fullName || cert.usn || "Participant");
+    const displayUsn = cert.usn ? String(cert.usn).trim().toUpperCase() : "VERIFIED CREDENTIAL";
+    const templateImg = theme.templateSrc ? await loadCertAssetSafe(theme.templateSrc) : null;
+
+    // Render at exact 1:1 native pixel resolution of the 2048x1448 template to avoid bilinear blur
+    const W = templateImg ? Math.max(2048, templateImg.naturalWidth || 2048) : 2048;
+    const H = templateImg ? Math.max(1448, templateImg.naturalHeight || 1448) : 1448;
+    const scaleX = W / BASE_W;
+    const scaleY = H / BASE_H;
 
     const canvas = document.createElement("canvas");
     canvas.width = W;
@@ -2314,17 +2338,10 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    const { name: tierName, theme } = resolveClientCertTheme(cert);
-    const verifiedBags = parseInt(cert.verifiedBags, 10) || 0;
-    const posOrdinal = formatPositionOrdinal(cert);
-    const recipientName = formatCertDisplayName(cert.fullName || cert.usn || "Participant");
-    const displayUsn = cert.usn ? String(cert.usn).trim().toUpperCase() : "VERIFIED CREDENTIAL";
-    const templateImg = theme.templateSrc ? await loadCertAssetSafe(theme.templateSrc) : null;
-
     if (templateImg) {
+      ctx.drawImage(templateImg, 0, 0, W, H);
       ctx.save();
-      ctx.scale(SCALE, SCALE);
-      ctx.drawImage(templateImg, 0, 0, BASE_W, BASE_H);
+      ctx.scale(scaleX, scaleY);
 
       // 1. Full Name on left underline (x: 77..423, center: 250, rule y: 338.5)
       let nameSize = 23;
