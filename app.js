@@ -2655,8 +2655,6 @@
       getCertBtn.setAttribute("aria-disabled", "false");
       getCertBtn.setAttribute("aria-controls", "cert-portal-overlay");
       getCertBtn.setAttribute("title", "Verify your USN to reflect and download your certificate");
-      const badge = getCertBtn.querySelector(".cert-lock-badge");
-      if (badge) badge.textContent = "Available";
       getCertBtn.addEventListener("click", () => {
         openCertificatePortal();
         trackEvent("Certificate_Portal_Opened");

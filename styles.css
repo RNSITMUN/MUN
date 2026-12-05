@@ -829,28 +829,22 @@ a {
   justify-content: center;
   gap: 0.55rem;
   background-color: var(--color-paper);
-  color: var(--color-green);
-  border: 1.5px solid var(--color-green);
+  color: var(--color-peanut);
+  border: 1.5px solid #B8A385;
   border-radius: 3px;
   padding: 0.88rem 1.25rem;
   font-family: var(--font-sans);
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(39, 71, 51, 0.08);
+  box-shadow: 0 3px 10px rgba(114, 68, 36, 0.08);
   transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
 .btn-get-cert-locked:hover {
-  background-color: #EEF4F0;
+  background-color: #F4EAE0;
   transform: translateY(-1px);
-  box-shadow: 0 5px 14px rgba(39, 71, 51, 0.12);
-}
-
-.btn-get-cert-locked .cert-lock-badge {
-  background-color: #EAF2ED;
-  color: var(--color-green);
-  border: 1px solid #C4D8CB;
+  box-shadow: 0 5px 14px rgba(114, 68, 36, 0.12);
 }
 
 .btn-get-cert-active {
@@ -859,31 +853,24 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  background: linear-gradient(135deg, #274733 0%, #355C43 100%);
-  color: #FAF6EE;
-  border: 1.5px solid #1C3626;
+  background-color: #FFFDF9;
+  color: #5E3516;
+  border: 1.5px solid #874D25;
   border-radius: 3px;
   padding: 0.96rem 1.25rem;
   font-family: var(--font-sans);
   font-size: 1.04rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(39, 71, 51, 0.24);
-  transition: transform 0.15s ease, filter 0.2s ease;
+  box-shadow: 0 5px 14px rgba(114, 68, 36, 0.14);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
 .btn-get-cert-active:hover {
+  background-color: #F4EAE0;
+  border-color: #5E3516;
   transform: translateY(-1px);
-  filter: brightness(1.06);
-}
-
-.btn-get-cert-active .cert-lock-svg {
-  color: #F4C542;
-}
-
-.btn-get-cert-active .cert-lock-badge {
-  background-color: rgba(244, 197, 66, 0.22);
-  color: #FDE79C;
+  box-shadow: 0 7px 18px rgba(114, 68, 36, 0.18);
 }
 
 .cert-portal-modal-box {
