@@ -211,6 +211,98 @@ a {
   padding-bottom: 1px;
 }
 
+.nav-link-closed,
+.nav-link-closed:hover {
+  color: #8E867B !important;
+  border-bottom-color: transparent !important;
+  cursor: not-allowed !important;
+  opacity: 0.72;
+}
+
+.btn-closed-muted,
+.btn-closed-muted:hover,
+.btn-submit.btn-closed-muted,
+.btn-submit.btn-closed-muted:hover {
+  background-color: #DFDAD0 !important;
+  color: #6E675D !important;
+  border-color: #C4BEB3 !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  opacity: 0.85;
+}
+
+.event-closed-banner {
+  background-color: #EDE8DE;
+  border: 1.5px solid #C6BEB0;
+  border-left: 4px solid #756E64;
+  border-radius: 3px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.event-closed-banner strong {
+  font-size: 0.94rem;
+  color: var(--color-ink);
+}
+
+.event-closed-banner span {
+  font-size: 0.84rem;
+  color: var(--color-body);
+  line-height: 1.45;
+}
+
+.event-form.is-event-closed .field-input,
+.event-form.is-event-closed .field-select {
+  background-color: #EFECE5;
+  color: #7D766B;
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.thankyou-modal-box {
+  max-width: 640px;
+}
+
+.thankyou-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.thankyou-quote-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.thankyou-quote-card {
+  background-color: var(--color-paper);
+  border: 1px solid var(--color-hairline-dark);
+  border-left: 3.5px solid var(--color-green);
+  border-radius: 3px;
+  padding: 0.72rem 0.95rem;
+}
+
+.thankyou-quote-text {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.94rem;
+  color: var(--color-ink);
+  line-height: 1.42;
+  margin-bottom: 0.22rem;
+}
+
+.thankyou-quote-author {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-peanut);
+  letter-spacing: 0.03em;
+}
+
 @media (max-width: 859px) {
   .brand-society-logo {
     height: 30px;

@@ -38,7 +38,8 @@
       <nav class="site-nav">
         <a href="#initiative" class="nav-link">The Initiative</a>
         <a href="#schedule" class="nav-link">Schedule</a>
-        <button type="button" class="nav-link nav-link-btn" id="btn-nav-submit-bags">Submit Bags</button>
+        <button type="button" class="nav-link nav-link-btn nav-link-closed" id="btn-nav-submit-bags" disabled
+          aria-disabled="true" title="Bag submissions have concluded">Submit Bags</button>
         <button type="button" class="nav-link-leaderboard" id="btn-open-leaderboard" aria-haspopup="dialog"
           aria-controls="leaderboard-overlay" title="View 30+ Bags Champions Leaderboard">
           <svg class="nav-lb-trophy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -53,7 +54,8 @@
           <span>Leaderboard</span>
           <span class="nav-lb-badge" id="nav-lb-count" hidden>0</span>
         </button>
-        <a href="#register" class="nav-link nav-link-cta">Register</a>
+        <button type="button" class="nav-link nav-link-cta nav-link-closed" id="btn-nav-register" disabled
+          aria-disabled="true" title="Registrations have concluded">Register Closed</button>
       </nav>
     </div>
   </header>
@@ -150,8 +152,10 @@
           </div>
 
           <div class="hero-cta-wrap">
-            <a href="#register" class="btn-register">Register to Participate</a>
-            <button type="button" class="btn-submit-bags-hero" id="btn-hero-submit-bags">Submit Bags</button>
+            <button type="button" class="btn-register btn-closed-muted" id="btn-hero-register" disabled
+              aria-disabled="true" title="Registrations have concluded">Registration Closed</button>
+            <button type="button" class="btn-submit-bags-hero btn-closed-muted" id="btn-hero-submit-bags" disabled
+              aria-disabled="true" title="Bag submissions have concluded">Submissions Closed</button>
             <button type="button" class="btn-get-cert-locked" id="btn-get-certificate" aria-disabled="true"
               aria-haspopup="dialog" aria-controls="cert-status-overlay" title="Certificates unlock after the event concludes">
               <svg class="cert-lock-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -528,6 +532,11 @@
             <span class="stamp-sub">RNSIT MUNSoc • 2026</span>
           </div>
 
+          <div class="event-closed-banner" id="reg-closed-notice" role="status">
+            <strong>Registrations &amp; Bag Submissions Have Concluded.</strong>
+            <span>Thank you for making Plastic-Free Kadalekayi Parishe 2026 a grand success. Verified certificates will be released here once verification wraps up.</span>
+          </div>
+
           <div class="form-status-alert" id="reg-alert" role="alert" hidden></div>
 
           <form id="form-registration" class="event-form" novalidate>
@@ -602,9 +611,10 @@
             </div>
 
             <div class="form-submit-row">
-              <button type="submit" class="btn-submit" id="btn-submit-reg">
+              <button type="submit" class="btn-submit btn-closed-muted" id="btn-submit-reg" disabled
+                aria-disabled="true" title="Registrations have concluded">
                 <span class="btn-spinner" aria-hidden="true" hidden></span>
-                <span class="btn-label">Confirm Registration</span>
+                <span class="btn-label">Registration Closed</span>
               </button>
             </div>
           </form>
@@ -925,6 +935,71 @@
               </p>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- EVENT CONCLUDED THANK-YOU & ECO QUOTES POPUP (SHOWN ON SITE OPEN) -->
+    <!-- ================================================================= -->
+    <section class="guidelines-modal-backdrop" id="event-thankyou-overlay" role="dialog" aria-modal="true"
+      aria-labelledby="event-thankyou-title" hidden>
+      <div class="guidelines-modal-box thankyou-modal-box">
+        <div class="guidelines-modal-header">
+          <div>
+            <span class="rules-eyebrow">RNSIT MUN SOCIETY  •  DEC 2–4 CONCLUDED</span>
+            <h3 class="guidelines-modal-title" id="event-thankyou-title">Thank You for Contributing!</h3>
+          </div>
+          <button type="button" class="btn-open-peanut-close" id="btn-close-thankyou"
+            aria-label="Close thank-you popup (tap open peanut)" title="Close popup">
+            <svg class="open-peanut-svg" viewBox="0 0 60 66" fill="none" xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true">
+              <g transform="rotate(-14 28 58)">
+                <path
+                  d="M28 6C18.5 6 11.5 12.5 11.5 20.5C11.5 26 14.5 29.5 17.5 33C14.5 36.5 11.5 40 11.5 46C11.5 54.5 18.5 61 28 61C25 51 25 16 28 6Z"
+                  fill="#C98A53" stroke="#5E3516" stroke-width="2.1" stroke-linejoin="round" />
+                <path
+                  d="M27 10C21 11 16.5 15 16.5 20.5C16.5 25 19 28 21.5 33C19 38 16.5 41 16.5 46C16.5 51.5 21 56 27 57C24.5 48 24.5 19 27 10Z"
+                  fill="#F3DFC1" stroke="#874D25" stroke-width="1.2" stroke-linejoin="round" />
+              </g>
+              <path
+                d="M32 6C41.5 6 48.5 12.5 48.5 20.5C48.5 26 45.5 29.5 42.5 33C45.5 36.5 48.5 40 48.5 46C48.5 54.5 41.5 61 32 61C30 51 30 16 32 6Z"
+                fill="#C98A53" stroke="#5E3516" stroke-width="2.1" stroke-linejoin="round" />
+              <path
+                d="M33 10C39 11 43.5 15 43.5 20.5C43.5 25 41 28 38.5 33C41 38 43.5 41 43.5 46C43.5 51.5 39 56 33 57C31.5 48 31.5 19 33 10Z"
+                fill="#EAD0AA" />
+              <ellipse cx="36.5" cy="20" rx="6" ry="8.2" fill="#A95830" stroke="#5E3516" stroke-width="1.7" />
+              <ellipse cx="36.5" cy="45.5" rx="6.2" ry="8.5" fill="#B8663B" stroke="#5E3516" stroke-width="1.7" />
+            </svg>
+            <span class="open-peanut-hint">Tap to close</span>
+          </button>
+        </div>
+
+        <div class="guidelines-modal-body thankyou-modal-body">
+          <div class="cert-thankyou-card thankyou-hero-note">
+            <span class="cert-thankyou-eyebrow">PLASTIC-FREE KADALEKAYI PARISHE 2026</span>
+            <h4 class="cert-thankyou-heading">Every paper bag folded was a plastic bag refused.</h4>
+            <p class="cert-thankyou-text">
+              Thank you to every student, volunteer, RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective for driving real plastic-free change across campus and Basavanagudi. Registrations and bag submissions are now closed while we verify entries for certificates.
+            </p>
+          </div>
+
+          <div class="thankyou-quote-list" aria-label="Sustainability Quotes">
+            <blockquote class="thankyou-quote-card">
+              <p class="thankyou-quote-text">"We do not inherit the Earth from our ancestors; we borrow it from our children."</p>
+              <footer class="thankyou-quote-author">— Native American Proverb</footer>
+            </blockquote>
+            <blockquote class="thankyou-quote-card">
+              <p class="thankyou-quote-text">"Small acts, when multiplied by millions of people, can transform the world."</p>
+              <footer class="thankyou-quote-author">— Howard Zinn</footer>
+            </blockquote>
+            <blockquote class="thankyou-quote-card">
+              <p class="thankyou-quote-text">"The greatest threat to our planet is the belief that someone else will save it."</p>
+              <footer class="thankyou-quote-author">— Robert Swan</footer>
+            </blockquote>
+          </div>
+
+          <button type="button" class="btn-submit btn-block" id="btn-dismiss-thankyou">Close &amp; Explore Website</button>
         </div>
       </div>
     </section>
@@ -1433,9 +1508,10 @@
           </div>
 
           <div class="form-submit-row booth-submit-row">
-            <button type="submit" class="btn-submit btn-block" id="btn-submit-booth">
+            <button type="submit" class="btn-submit btn-block btn-closed-muted" id="btn-submit-booth" disabled
+              aria-disabled="true" title="Bag submissions have concluded">
               <span class="btn-spinner" aria-hidden="true" hidden></span>
-              <span class="btn-label">Submit for Verification</span>
+              <span class="btn-label">Submissions Closed</span>
             </button>
           </div>
         </form>

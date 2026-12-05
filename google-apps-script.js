@@ -25,6 +25,8 @@ const CONFIG = {
   SUBMISSIONS_SHEET: "Submissions",
   CERTIFICATES_SHEET: "Certificates",
   DRIVE_FOLDER_NAME: "Kadalekayi_Parishe_2026_Uploads",
+  REGISTRATION_OPEN: false,
+  SUBMISSIONS_OPEN: false,
   LEADERBOARD_MIN_BAGS: 30,
   CHAMPION_MIN_BAGS: 20,
   LEADERBOARD_CACHE_KEY: "kadalekayi_lb_30plus_v1",
@@ -128,6 +130,14 @@ function withScriptLock(fn) {
  * 1. REGISTRATION HANDLER
  */
 function handleRegistration(data) {
+  if (!CONFIG.REGISTRATION_OPEN) {
+    return createJsonResponse({
+      status: "error",
+      code: "REGISTRATION_CLOSED",
+      message: "Registrations have officially concluded for Plastic-Free Kadalekayi Parishe 2026. Thank you for contributing!"
+    });
+  }
+
   // Sanitize & Validate before acquiring lock
   const fullName = String(data.fullName || "").trim();
   const usn = String(data.usn || "").trim().toUpperCase();
@@ -368,6 +378,14 @@ function findDailyDuplicateStatus(sheet, headers, usn, todayKey, todayLabel) {
  * 2. BAG & PHOTO SUBMISSION HANDLER (FOR PHOTO BOOTH QR CODE)
  */
 function handleBagSubmission(data) {
+  if (!CONFIG.SUBMISSIONS_OPEN) {
+    return createJsonResponse({
+      status: "error",
+      code: "SUBMISSIONS_CLOSED",
+      message: "Bag submissions have officially concluded for Plastic-Free Kadalekayi Parishe 2026. Thank you for contributing!"
+    });
+  }
+
   const fullName = String(data.fullName || "").trim();
   const usn = String(data.usn || "").trim().toUpperCase();
   const department = String(data.department || "").trim();
@@ -776,6 +794,7 @@ function ensureCertificatesSheet(ss) {
     "Branch",
     "Verified Bags",
     "Rank",
+    "Position",
     "Certificate Tier",
     "Verification Status",
     "Verification Token",
@@ -817,6 +836,15 @@ function isApprovedCertificateStatus(statusStr) {
     return false;
   }
   return s === "verified" || s === "approved" || s.indexOf("verified") === 0;
+}
+
+function formatOrdinalPosition(num) {
+  const n = parseInt(num, 10) || 0;
+  if (n < 1) return "";
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return n + "th";
+  const suffixes = { 1: "st", 2: "nd", 3: "rd" };
+  return n + (suffixes[n % 10] || "th");
 }
 
 function resolveCertificateTier(bags, rank) {
@@ -934,6 +962,7 @@ function syncVerifiedParticipantsForCertificates() {
     verifiedList.forEach(function (item, idx) {
       const rank = idx + 1;
       const tier = resolveCertificateTier(item.bags, rank);
+      const positionLabel = tier === "Top 5 Winner" ? formatOrdinalPosition(rank) : "";
       const existing = existingRowByUsn[item.usn];
 
       const rowMap = {
@@ -943,6 +972,7 @@ function syncVerifiedParticipantsForCertificates() {
         "Branch": item.branch,
         "Verified Bags": item.bags,
         "Rank": rank,
+        "Position": positionLabel,
         "Certificate Tier": tier,
         "Verification Status": "Verified",
         "Verification Token": existing && cTokenIdx !== -1 ? existing.values[cTokenIdx] : "",
@@ -991,12 +1021,31 @@ function buildCertHeaderIndexMap(headers) {
     branch: lower.indexOf("branch") !== -1 ? lower.indexOf("branch") : lower.indexOf("department"),
     bags: lower.indexOf("verified bags") !== -1 ? lower.indexOf("verified bags") : lower.indexOf("bags made"),
     rank: lower.indexOf("rank"),
+    position: lower.indexOf("position"),
     tier: lower.indexOf("certificate tier"),
     status: lower.indexOf("verification status") !== -1 ? lower.indexOf("verification status") : lower.indexOf("status"),
     token: lower.indexOf("verification token"),
     generatedAt: lower.indexOf("generated at"),
     downloads: lower.indexOf("download count")
   };
+}
+
+function resolveRowCertMetrics(row, cols) {
+  const verifiedBags = cols.bags !== -1 ? (parseInt(row[cols.bags], 10) || 0) : 0;
+  const parseNum = function (val) {
+    const cleaned = String(val || "").replace(/[^0-9]/g, "");
+    return cleaned ? (parseInt(cleaned, 10) || 0) : 0;
+  };
+  const posNum = cols.position !== -1 ? parseNum(row[cols.position]) : 0;
+  const rankNum = cols.rank !== -1 ? parseNum(row[cols.rank]) : 0;
+  const rank = posNum > 0 ? posNum : rankNum;
+  const existingTierRaw = cols.tier !== -1 ? String(row[cols.tier] || "").trim() : "";
+  const existingTierLower = existingTierRaw.toLowerCase();
+  const tier = (existingTierLower.indexOf("top 5") !== -1 || existingTierLower === "winner")
+    ? "Top 5 Winner"
+    : resolveCertificateTier(verifiedBags, rank);
+  const position = (tier === "Top 5 Winner" && rank >= 1 && rank <= 5) ? formatOrdinalPosition(rank) : "";
+  return { verifiedBags: verifiedBags, rank: rank, position: position, tier: tier, existingTierRaw: existingTierRaw };
 }
 
 function handleGetCertificate(data) {
@@ -1069,8 +1118,12 @@ function handleGetCertificate(data) {
     }
 
     const branch = cols.branch !== -1 ? String(row[cols.branch] || "").trim() : "";
-    const verifiedBags = cols.bags !== -1 ? (parseInt(row[cols.bags], 10) || 0) : 0;
-    const rank = cols.rank !== -1 ? (parseInt(row[cols.rank], 10) || 0) : 0;
+    const metrics = resolveRowCertMetrics(row, cols);
+    const verifiedBags = metrics.verifiedBags;
+    const rank = metrics.rank;
+    const position = metrics.position;
+    const tier = metrics.tier;
+
     if (verifiedBags < 3) {
       return createJsonResponse({
         status: "error",
@@ -1078,13 +1131,6 @@ function handleGetCertificate(data) {
         message: "Minimum 3 verified bags are required for a certificate."
       });
     }
-
-    const existingTierRaw = cols.tier !== -1 ? String(row[cols.tier] || "").trim() : "";
-    const existingTierLower = existingTierRaw.toLowerCase();
-    // Re-evaluate tier from Verified Bags & Rank so 20+ or Top 5 upgrades never get stuck as "Participant"
-    const tier = (existingTierLower.indexOf("top 5") !== -1 || existingTierLower === "winner")
-      ? "Top 5 Winner"
-      : resolveCertificateTier(verifiedBags, rank);
 
     const rowNum = matchRowIdx + 1;
     let token = cols.token !== -1 ? String(row[cols.token] || "").trim().toUpperCase() : "";
@@ -1098,8 +1144,11 @@ function handleGetCertificate(data) {
       if (cols.token !== -1) certSheet.getRange(rowNum, cols.token + 1).setValue(token);
       if (cols.generatedAt !== -1) certSheet.getRange(rowNum, cols.generatedAt + 1).setValue(issuedAtVal);
     }
-    if (cols.tier !== -1 && existingTierRaw !== tier) {
+    if (cols.tier !== -1 && metrics.existingTierRaw !== tier) {
       certSheet.getRange(rowNum, cols.tier + 1).setValue(tier);
+    }
+    if (cols.position !== -1 && position && String(row[cols.position] || "").trim() !== position) {
+      certSheet.getRange(rowNum, cols.position + 1).setValue(position);
     }
 
     if (cols.downloads !== -1) {
@@ -1121,6 +1170,7 @@ function handleGetCertificate(data) {
         branch: branch,
         verifiedBags: verifiedBags,
         rank: rank,
+        position: position,
         tier: tier,
         token: token,
         issuedAt: issuedIso
@@ -1156,12 +1206,7 @@ function handleVerifyCertificate(data) {
       return createJsonResponse({ status: "success", valid: false, reason: "revoked" });
     }
 
-    const verifiedBags = cols.bags !== -1 ? (parseInt(rows[i][cols.bags], 10) || 0) : 0;
-    const rank = cols.rank !== -1 ? (parseInt(rows[i][cols.rank], 10) || 0) : 0;
-    const rawVerifyTier = cols.tier !== -1 ? String(rows[i][cols.tier] || "").trim() : "";
-    const tier = (rawVerifyTier.toLowerCase().indexOf("top 5") !== -1 || rawVerifyTier.toLowerCase() === "winner")
-      ? "Top 5 Winner"
-      : resolveCertificateTier(verifiedBags, rank);
+    const metrics = resolveRowCertMetrics(rows[i], cols);
     const issuedVal = cols.generatedAt !== -1 ? rows[i][cols.generatedAt] : null;
 
     // Return verification details using opaque token — never expose raw USN in public verification API
@@ -1171,9 +1216,10 @@ function handleVerifyCertificate(data) {
       certificate: {
         fullName: cols.name !== -1 ? String(rows[i][cols.name] || "").trim() : "",
         branch: cols.branch !== -1 ? String(rows[i][cols.branch] || "").trim() : "",
-        verifiedBags: verifiedBags,
-        rank: rank,
-        tier: tier,
+        verifiedBags: metrics.verifiedBags,
+        rank: metrics.rank,
+        position: metrics.position,
+        tier: metrics.tier,
         token: rowToken,
         issuedAt: issuedVal instanceof Date ? issuedVal.toISOString() : ""
       }

@@ -17,6 +17,8 @@
     ALLOWED_SEMESTERS: ["1", "3", "5", "7"],
     MIN_BAG_COUNT: 3,
     CHAMPION_MIN_BAGS: 20,
+    REGISTRATION_OPEN: false,
+    SUBMISSIONS_OPEN: false,
     CERTIFICATES_RELEASED: false,
     MAX_FILE_SIZE_MB: 15,
     IMAGE_MAX_DIM: 1280,
@@ -157,6 +159,7 @@
     initGuidelinesModal();
     initLeaderboard();
     initCertificatePortal();
+    initEventThankYouModal();
     checkUrlRoute();
     initInteractivePeanuts();
   });
@@ -297,7 +300,14 @@
   function initRegistration() {
     if (!regForm) return;
 
-    if (usnInput) {
+    if (!CONFIG.REGISTRATION_OPEN) {
+      regForm.classList.add("is-event-closed");
+      regForm.querySelectorAll("input, select, button").forEach((el) => {
+        el.disabled = true;
+      });
+    }
+
+    if (usnInput && CONFIG.REGISTRATION_OPEN) {
       usnInput.addEventListener("input", () => {
         clearInputError("reg-usn");
         const currentUsn = usnInput.value.trim().toUpperCase();
@@ -324,13 +334,14 @@
 
     regForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (regUsnLocked) return;
+      if (!CONFIG.REGISTRATION_OPEN || regUsnLocked) return;
       await handleRegistrationSubmit();
     });
 
     // Track CTA button & WhatsApp contact clicks via Vercel Web Analytics
     document.querySelectorAll(".btn-register, .nav-link-cta").forEach(btn => {
       btn.addEventListener("click", () => {
+        if (!CONFIG.REGISTRATION_OPEN) return;
         trackEvent("CTA_Register_Click", {
           location: btn.classList.contains("nav-link-cta") ? "navbar" : "hero"
         });
@@ -347,6 +358,10 @@
   }
 
   async function handleRegistrationSubmit() {
+    if (!CONFIG.REGISTRATION_OPEN) {
+      showAlert(regAlert, "error", "Registrations have officially concluded. Thank you for contributing!");
+      return;
+    }
     if (regSubmitting || regUsnLocked) return;
     hideAlert(regAlert);
     clearAllErrors(regForm);
@@ -496,7 +511,11 @@
 
     // If participant scans venue QR code (e.g. ?action=submit or #submit)
     if (action === "submit" || hash === "#submit" || hash === "#booth") {
-      openBoothModal();
+      if (CONFIG.SUBMISSIONS_OPEN) {
+        openBoothModal();
+      } else {
+        openEventThankYouModal();
+      }
     }
   }
 
@@ -504,8 +523,10 @@
     const heroSubmitBtn = document.getElementById("btn-hero-submit-bags");
     const navSubmitBtn = document.getElementById("btn-nav-submit-bags");
 
-    if (heroSubmitBtn) heroSubmitBtn.addEventListener("click", openBoothModal);
-    if (navSubmitBtn) navSubmitBtn.addEventListener("click", openBoothModal);
+    if (CONFIG.SUBMISSIONS_OPEN) {
+      if (heroSubmitBtn) heroSubmitBtn.addEventListener("click", openBoothModal);
+      if (navSubmitBtn) navSubmitBtn.addEventListener("click", openBoothModal);
+    }
 
     if (!boothOverlay || !formBooth) return;
 
@@ -586,7 +607,7 @@
   }
 
   function openBoothModal() {
-    if (!boothOverlay) return;
+    if (!CONFIG.SUBMISSIONS_OPEN || !boothOverlay) return;
     boothOverlay.removeAttribute("hidden");
     document.body.style.overflow = "hidden";
     trackEvent("PhotoBooth_Opened");
@@ -1345,6 +1366,10 @@
   }
 
   async function handleBoothSubmit() {
+    if (!CONFIG.SUBMISSIONS_OPEN) {
+      showAlert(boothAlert, "error", "Bag submissions have officially concluded. Thank you for contributing!");
+      return;
+    }
     if (boothSubmitting) return;
     hideAlert(boothAlert);
     clearAllErrors(formBooth);
@@ -1501,6 +1526,46 @@
   }
 
   // --- 2B. PEANUT POPUP MODALS (FULL GUIDELINES & AICTE ACTIVITY POINTS) ---
+  function openEventThankYouModal() {
+    const thankOverlay = document.getElementById("event-thankyou-overlay");
+    if (!thankOverlay) return;
+    thankOverlay.removeAttribute("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  function initEventThankYouModal() {
+    const thankOverlay = document.getElementById("event-thankyou-overlay");
+    const closePeanutBtn = document.getElementById("btn-close-thankyou");
+    const dismissBtn = document.getElementById("btn-dismiss-thankyou");
+    if (!thankOverlay) return;
+
+    const closeThankYou = () => {
+      thankOverlay.setAttribute("hidden", "true");
+      document.body.style.overflow = "";
+    };
+
+    if (closePeanutBtn) closePeanutBtn.addEventListener("click", closeThankYou);
+    if (dismissBtn) dismissBtn.addEventListener("click", closeThankYou);
+    thankOverlay.addEventListener("click", (e) => {
+      if (e.target === thankOverlay) closeThankYou();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !thankOverlay.hasAttribute("hidden")) {
+        closeThankYou();
+      }
+    });
+
+    // Show thank-you & eco-quotes popup every time someone opens the homepage (skip blocking deep-link cert/verify flows)
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get("action");
+    const hasVerify = Boolean((params.get("verify") || "").trim());
+    const hash = window.location.hash.toLowerCase();
+    const isCertDeepLink = hasVerify || action === "certificate" || hash === "#certificate";
+    if (!isCertDeepLink) {
+      openEventThankYouModal();
+    }
+  }
+
   function initGuidelinesModal() {
     setupPeanutModal("btn-open-guidelines", "btn-close-guidelines", "guidelines-overlay", "Guidelines_Opened");
     setupPeanutModal("btn-open-aicte", "btn-close-aicte", "aicte-overlay", "AICTE_Info_Opened");
@@ -2026,8 +2091,9 @@
     "Top 5 Winner": {
       tierKey: "top5",
       badgeClass: "tier-top5",
+      templateSrc: "assets/cert-top5.jpg",
       ribbonText: "TOP 5 LEADERBOARD WINNER",
-      headline: "Certificate of Excellence",
+      headline: "Certificate of Appreciation",
       subHeadline: "TOP 5 SUSTAINABILITY LEADER",
       bgPrimary: "#FBF7EC",
       bgGlow: "#F4E5BD",
@@ -2042,8 +2108,9 @@
     "Sustainability Champion": {
       tierKey: "champion",
       badgeClass: "tier-champion",
-      ribbonText: "SUSTAINABILITY CHAMPION",
-      headline: "Certificate of Distinction",
+      templateSrc: "assets/cert-champion.jpg",
+      ribbonText: "SUSTAINABILITY CHAMPION (20+ BAGS)",
+      headline: "Certificate of Appreciation",
       subHeadline: "20+ NEWSPAPER BAGS ACHIEVEMENT",
       bgPrimary: "#FAF4EA",
       bgGlow: "#F6DFC9",
@@ -2058,7 +2125,8 @@
     "Participant": {
       tierKey: "participant",
       badgeClass: "",
-      ribbonText: "OFFICIAL PARTICIPATION",
+      templateSrc: "assets/cert-participation.jpg",
+      ribbonText: "CERTIFICATE OF PARTICIPATION",
       headline: "Certificate of Participation",
       subHeadline: "VERIFIED ECO-ACTION CONTRIBUTOR",
       bgPrimary: "#FAF6EE",
@@ -2078,6 +2146,17 @@
   let currentCertVerifyUrl = "";
   let currentCertData = null;
   const certLogoCache = {};
+  const autoDownloadedShareTokens = new Set();
+
+  function formatPositionOrdinal(cert) {
+    const rawPos = String((cert && cert.position) || "").trim();
+    if (/^[1-9]\d*(st|nd|rd|th)$/i.test(rawPos)) return rawPos.toLowerCase();
+    const num = parseInt(String(rawPos || (cert && cert.rank) || "").replace(/[^0-9]/g, ""), 10) || 0;
+    if (num < 1) return "";
+    const mod100 = num % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${num}th`;
+    return `${num}${{ 1: "st", 2: "nd", 3: "rd" }[num % 10] || "th"}`;
+  }
 
   function formatCertDisplayName(rawName) {
     const clean = String(rawName || "").trim().replace(/\s+/g, " ");
@@ -2093,37 +2172,77 @@
       .join(" ");
   }
 
+  function triggerCertPngDownload(dataUrl, fileName) {
+    if (!dataUrl) return;
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = fileName || "RNSIT_MUNSoc_Certificate.png";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  function dataUrlToPngFile(dataUrl, fileName) {
+    if (!dataUrl || typeof File !== "function") return null;
+    try {
+      const parts = dataUrl.split(",");
+      const byteStr = atob(parts[1] || "");
+      const arr = new Uint8Array(byteStr.length);
+      for (let i = 0; i < byteStr.length; i++) {
+        arr[i] = byteStr.charCodeAt(i);
+      }
+      return new File([arr], fileName || "RNSIT_MUNSoc_Certificate.png", { type: "image/png" });
+    } catch (e) {
+      return null;
+    }
+  }
+
   function buildShareMessages(cert, verifyUrl) {
     const name = formatCertDisplayName(cert.fullName || cert.usn);
     const bags = parseInt(cert.verifiedBags, 10) || 0;
     const rank = parseInt(cert.rank, 10) || 0;
+    const posOrdinal = formatPositionOrdinal(cert);
     const { name: tierName } = resolveClientCertTheme(cert);
     const branchText = cert.branch ? ` (${cert.branch})` : "";
 
-    const tierHighlight = tierName === "Top 5 Winner" && rank > 0
-      ? `Honored to achieve Top 5 Winner (Rank #${rank}) in the Plastic-Free Kadalekayi Parishe 2026 Sustainability Drive hosted by RNSIT MUN Society at RNS Institute of Technology-India!`
-      : tierName === "Sustainability Champion"
-        ? `Proud to earn the Sustainability Champion distinction in the Plastic-Free Kadalekayi Parishe 2026 Sustainability Drive hosted by RNSIT MUN Society at RNS Institute of Technology-India!`
-        : `Glad to contribute to the Plastic-Free Kadalekayi Parishe 2026 Sustainability Drive hosted by RNSIT MUN Society at RNS Institute of Technology-India!`;
+    let linkedInIntro = "";
+    let achievementLine = "";
+    let waHeadline = "";
+
+    if (tierName === "Top 5 Winner") {
+      const posPhrase = posOrdinal ? `${posOrdinal} Position` : `Top 5 Position`;
+      linkedInIntro = `Honored to receive the Certificate of Appreciation for securing ${posPhrase} on the RNSIT Sustainability Leaderboard in the Plastic-Free Kadalekayi Parishe 2026 Drive hosted by RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at RNS Institute of Technology-India!`;
+      achievementLine = `Achievement: ${posPhrase} overall by crafting ${bags} verified handmade paper bags${branchText} toward a plastic-free Basavanagudi Kadalekayi Parishe (UN SDGs 11, 12, and 17).`;
+      waHeadline = `*Top 5 Winner (${posPhrase})!* Craft milestone: *${bags} paper bags* verified!`;
+    } else if (tierName === "Sustainability Champion") {
+      linkedInIntro = `Proud to earn the Certificate of Appreciation as a Sustainability Champion in the Plastic-Free Kadalekayi Parishe 2026 Drive hosted by RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at RNS Institute of Technology-India!`;
+      achievementLine = `Milestone: Crafted 20+ handmade newspaper bags${branchText} (${bags} verified bags) supporting a plastic-free Basavanagudi Kadalekayi Parishe and UN SDGs 11, 12, and 17.`;
+      waHeadline = `*Sustainability Champion (20+ Paper Bags)* — Certificate of Appreciation earned!`;
+    } else {
+      linkedInIntro = `Glad to receive my Certificate of Participation in the Plastic-Free Kadalekayi Parishe 2026: Campus Paper-Bag Making & Sustainability Drive hosted by RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at RNS Institute of Technology-India!`;
+      achievementLine = `Contribution: Crafted ${bags} verified handmade newspaper bags${branchText} to help replace single-use plastics at Kadalekayi Parishe (aligned with UN SDGs 11, 12, and 17).`;
+      waHeadline = `*Certificate of Participation* earned for crafting *${bags} paper bags*!`;
+    }
 
     const linkedInText = [
-      tierHighlight,
+      linkedInIntro,
       "",
-      `I handcrafted and verified ${bags} handmade newspaper bags${branchText} to help replace single-use plastic across Bengaluru's Kadalekayi Parishe 2026 (aligned with AICTE Activity Points).`,
+      achievementLine,
       "",
-      `Recognition Tier: ${tierName}`,
-      "",
-      "#PlasticFreeKadalekayiParishe #RNSITMUNSociety #RNSIT #ZeroWaste #Sustainability #AICTE"
+      "#PlasticFreeKadalekayiParishe #RNSITMUNSociety #RNSIT #RNSITClimateCell #TheZeroWasteCollective #SDG12 #Sustainability"
     ].join("\n");
 
     const whatsAppText = [
-      `Just received my official *RNSIT MUN Society* certificate for *Plastic-Free Kadalekayi Parishe 2026* at *RNS Institute of Technology-India*!`,
+      `Official *RNSIT MUN Society x RNSIT Climate Cell x Zero Waste Collective* Certificate — *Plastic-Free Kadalekayi Parishe 2026*`,
       ``,
-      `Name: ${name}`,
-      `Tier: ${tierName}${rank >= 1 && rank <= 5 ? ` (Rank #${rank})` : ""} | Verified Bags: ${bags}`
-    ].join("\n");
+      `Recipient: ${name}`,
+      waHeadline,
+      verifyUrl ? `View verified certificate: ${verifyUrl}` : ""
+    ].filter(Boolean).join("\n");
 
-    const certUrlName = `Plastic-Free Kadalekayi Parishe 2026 — ${tierName}`;
+    const certUrlName = tierName === "Top 5 Winner" && posOrdinal
+      ? `Plastic-Free Kadalekayi Parishe 2026 — ${posOrdinal} Position`
+      : `Plastic-Free Kadalekayi Parishe 2026 — ${tierName}`;
     const linkedInProfileUrl = "https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME"
       + `&name=${encodeURIComponent(certUrlName)}`
       + `&organizationName=${encodeURIComponent("RNSIT MUN Society")}`
@@ -2132,22 +2251,6 @@
       + `&certUrl=${encodeURIComponent(verifyUrl || "")}`;
 
     return { linkedInText, whatsAppText, linkedInProfileUrl };
-  }
-
-  function drawImageContain(ctx, img, boxX, boxY, boxW, boxH, alignX) {
-    if (!img) return;
-    const natW = img.naturalWidth || img.width || 1;
-    const natH = img.naturalHeight || img.height || 1;
-    const scale = Math.min(boxW / natW, boxH / natH);
-    const drawW = natW * scale;
-    const drawH = natH * scale;
-    const dx = alignX === "right"
-      ? boxX + boxW - drawW
-      : alignX === "center"
-        ? boxX + (boxW - drawW) / 2
-        : boxX;
-    const dy = boxY + (boxH - drawH) / 2;
-    ctx.drawImage(img, dx, dy, drawW, drawH);
   }
 
   function loadCertAssetSafe(src) {
@@ -2177,14 +2280,15 @@
     return `${base}?verify=${encodeURIComponent(cleanToken)}`;
   }
 
-  function formatCertIssueDate(isoStr) {
-    const d = isoStr ? new Date(isoStr) : new Date();
-    if (isNaN(d.getTime())) return "December 2026";
-    return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  function formatCertTierLabel(cert, tierName) {
+    const pos = formatPositionOrdinal(cert);
+    if (tierName === "Top 5 Winner" && pos) return `Top 5 Winner • ${pos} Position`;
+    if (tierName === "Sustainability Champion") return "Sustainability Champion • 20+ Bags";
+    return tierName;
   }
 
   function resolveClientCertTheme(cert) {
-    const rank = parseInt(cert.rank, 10) || 0;
+    const rank = parseInt(String(cert.position || cert.rank || "").replace(/[^0-9]/g, ""), 10) || 0;
     const bags = parseInt(cert.verifiedBags, 10) || 0;
     const rawTier = String(cert.tier || "").trim().toLowerCase();
 
@@ -2198,298 +2302,106 @@
   }
 
   async function renderCertificateCanvas(cert) {
-    const W = 1600;
-    const H = 1130;
+    // 2x upscale of the 1024x724 custom certificate templates so overlaid typography stays print-sharp
+    const BASE_W = 1024;
+    const BASE_H = 724;
+    const SCALE = 2;
+    const W = BASE_W * SCALE;
+    const H = BASE_H * SCALE;
+
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     const { name: tierName, theme } = resolveClientCertTheme(cert);
     const verifiedBags = parseInt(cert.verifiedBags, 10) || 0;
-    const rank = parseInt(cert.rank, 10) || 0;
-    const verifyUrl = buildCertVerifyUrl(cert.token);
-    const issueLabel = formatCertIssueDate(cert.issuedAt);
+    const posOrdinal = formatPositionOrdinal(cert);
     const recipientName = formatCertDisplayName(cert.fullName || cert.usn || "Participant");
+    const displayUsn = cert.usn ? String(cert.usn).trim().toUpperCase() : "VERIFIED CREDENTIAL";
+    const templateImg = theme.templateSrc ? await loadCertAssetSafe(theme.templateSrc) : null;
 
-    // 1. Warm heritage parchment background & subtle radial glow
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, "#FDF9F1");
-    bgGrad.addColorStop(0.55, theme.bgPrimary);
-    bgGrad.addColorStop(1, "#F3E9D8");
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
+    if (templateImg) {
+      ctx.save();
+      ctx.scale(SCALE, SCALE);
+      ctx.drawImage(templateImg, 0, 0, BASE_W, BASE_H);
 
-    const radial = ctx.createRadialGradient(W / 2, H * 0.45, 90, W / 2, H * 0.45, 760);
-    radial.addColorStop(0, theme.bgGlow);
-    radial.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.globalAlpha = 0.45;
-    ctx.fillStyle = radial;
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalAlpha = 1;
+      // 1. Full Name on left underline (x: 77..423, center: 250, rule y: 338.5)
+      let nameSize = 23;
+      ctx.font = `700 ${nameSize}px Georgia, "Playfair Display", "Times New Roman", serif`;
+      while (ctx.measureText(recipientName).width > 330 && nameSize > 13) {
+        nameSize -= 1;
+        ctx.font = `700 ${nameSize}px Georgia, "Playfair Display", "Times New Roman", serif`;
+      }
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#1B2C20";
+      ctx.fillText(recipientName, 250, 332);
 
-    // Faint central watermark crest
-    ctx.save();
-    ctx.globalAlpha = 0.035;
-    ctx.strokeStyle = theme.titleColor;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(W / 2, H * 0.49, 250, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(W / 2, H * 0.49, 224, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = theme.titleColor;
-    ctx.textAlign = "center";
-    ctx.font = '800 54px Georgia, "Playfair Display", serif';
-    ctx.fillText("RNSIT MUNSOC", W / 2, H * 0.50);
-    ctx.restore();
+      // 2. USN on right underline (x: 552..897, center: 724.5, rule y: 339.5)
+      let usnSize = cert.usn ? 20 : 16;
+      ctx.font = `700 ${usnSize}px Georgia, "Times New Roman", serif`;
+      while (ctx.measureText(displayUsn).width > 325 && usnSize > 12) {
+        usnSize -= 1;
+        ctx.font = `700 ${usnSize}px Georgia, "Times New Roman", serif`;
+      }
+      ctx.fillStyle = cert.usn ? "#1B2C20" : "#2D4C37";
+      ctx.fillText(displayUsn, 724.5, 332);
 
-    // 2. Ornamental double borders + corner medallions
-    ctx.strokeStyle = theme.outerBorder;
-    ctx.lineWidth = 10;
-    ctx.strokeRect(32, 32, W - 64, H - 64);
-    ctx.strokeStyle = theme.innerBorder;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(50, 50, W - 100, H - 100);
+      // 3. Top 5 Winner inline blanks ("secured ______ position by crafting ______ paper bags")
+      if (tierName === "Top 5 Winner") {
+        const fillBlank = (boxX, centerX, label) => {
+          // Erase only the 2.5px dotted rule line without disturbing background texture
+          ctx.fillStyle = "#F9F1E1";
+          ctx.fillRect(boxX, 375.5, 50, 2.5);
+          ctx.strokeStyle = "#8C7B65";
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.moveTo(boxX + 1, 376.8);
+          ctx.lineTo(boxX + 49, 376.8);
+          ctx.stroke();
 
-    const cornerCoords = [
-      [50, 50, 1, 1],
-      [W - 50, 50, -1, 1],
-      [50, H - 50, 1, -1],
-      [W - 50, H - 50, -1, -1]
-    ];
-    ctx.strokeStyle = theme.accentColor;
-    ctx.lineWidth = 4;
-    cornerCoords.forEach(([cx, cy, dx, dy]) => {
-      ctx.beginPath();
-      ctx.moveTo(cx + dx * 8, cy + dy * 46);
-      ctx.lineTo(cx + dx * 8, cy + dy * 8);
-      ctx.lineTo(cx + dx * 46, cy + dy * 8);
-      ctx.stroke();
-      ctx.fillStyle = theme.accentColor;
-      ctx.fillRect(cx + dx * 14 - 3, cy + dy * 14 - 3, 6, 6);
-    });
+          ctx.fillStyle = "#1B2C20";
+          ctx.font = '700 15.5px Georgia, "Times New Roman", serif';
+          ctx.textAlign = "center";
+          ctx.fillText(label, centerX, 374.5);
+        };
 
-    // 3. Aspect-ratio-preserved header logos & centered institution masthead
-    const [societyLogo, eventLogo] = await Promise.all([
-      loadCertAssetSafe("assets/society logo.png"),
-      loadCertAssetSafe("assets/event logo.png")
-    ]);
+        fillBlank(486.5, 511.5, posOrdinal || "Top 5");
+        fillBlank(657.5, 682.5, String(verifiedBags));
+      }
 
-    // Left wide wordmark logo (5.23:1) & right badge logo (1.34:1) rendered without distortion
-    drawImageContain(ctx, societyLogo, 84, 72, 240, 68, "left");
-    drawImageContain(ctx, eventLogo, W - 84 - 138, 66, 138, 90, "right");
+      // 4. Discreet bottom-left verification token inside margin above border
+      if (cert.token) {
+        ctx.textAlign = "left";
+        ctx.fillStyle = "rgba(39, 71, 51, 0.78)";
+        ctx.font = '700 9.5px monospace';
+        ctx.fillText(`VERIFY ID: ${cert.token}`, 78, 703);
+      }
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#5C4A38";
-    ctx.font = '700 17px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText("RNS INSTITUTE OF TECHNOLOGY, BENGALURU  •  ZERO WASTE COLLECTIVE", W / 2, 108, W - 640);
-
-    ctx.fillStyle = theme.titleColor;
-    ctx.font = '700 30px Georgia, "Playfair Display", serif';
-    ctx.fillText("Plastic-Free Kadalekayi Parishe 2026", W / 2, 150, W - 640);
-
-    // 4. Tier Ribbon & Main Certificate Title
-    const ribbonLabel = tierName === "Top 5 Winner" && rank > 0
-      ? `TOP 5 LEADERBOARD WINNER  •  RANK #${rank}`
-      : theme.ribbonText;
-    ctx.font = '800 17px "Plus Jakarta Sans", Arial, sans-serif';
-    const pillW = Math.min(620, Math.max(380, ctx.measureText(ribbonLabel).width + 88));
-    const pillH = 40;
-    ctx.fillStyle = theme.sealBg;
-    drawRoundedRect(ctx, (W - pillW) / 2, 198, pillW, pillH, 20);
-    ctx.fill();
-    ctx.strokeStyle = theme.sealRing;
-    ctx.lineWidth = 2;
-    drawRoundedRect(ctx, (W - pillW) / 2, 198, pillW, pillH, 20);
-    ctx.stroke();
-
-    ctx.fillStyle = theme.sealText;
-    ctx.fillText(ribbonLabel, W / 2, 224);
-
-    ctx.fillStyle = theme.titleColor;
-    ctx.font = '700 68px Georgia, "Playfair Display", serif';
-    ctx.fillText(theme.headline, W / 2, 314);
-
-    ctx.fillStyle = theme.accentColor;
-    ctx.font = '700 18px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText(theme.subHeadline, W / 2, 352);
-
-    // Ornamental divider with centered diamond
-    ctx.strokeStyle = theme.innerBorder;
-    ctx.globalAlpha = 0.45;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.24, 380);
-    ctx.lineTo(W / 2 - 18, 380);
-    ctx.moveTo(W / 2 + 18, 380);
-    ctx.lineTo(W * 0.76, 380);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.save();
-    ctx.translate(W / 2, 380);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = theme.accentColor;
-    ctx.fillRect(-5, -5, 10, 10);
-    ctx.restore();
-
-    // 5. Recipient Block
-    ctx.fillStyle = "#5C4A38";
-    ctx.font = '600 20px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText("THIS OFFICIAL CREDENTIAL IS PROUDLY PRESENTED TO", W / 2, 432);
-
-    let nameFontSize = 62;
-    ctx.font = `700 ${nameFontSize}px Georgia, "Playfair Display", serif`;
-    while (ctx.measureText(recipientName).width > W - 280 && nameFontSize > 34) {
-      nameFontSize -= 2;
-      ctx.font = `700 ${nameFontSize}px Georgia, "Playfair Display", serif`;
+      ctx.restore();
+      return canvas.toDataURL("image/png");
     }
-    ctx.fillStyle = "#1B1712";
-    ctx.fillText(recipientName, W / 2, 512);
 
-    // Gold flourish rule beneath recipient name
-    ctx.strokeStyle = theme.accentColor;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.21, 535);
-    ctx.lineTo(W * 0.79, 535);
-    ctx.stroke();
-
-    // USN + Branch + Drive Pill (omits USN in public ?verify= photo view for privacy)
-    const metaLabel = cert.usn
-      ? `USN: ${cert.usn}   •   BRANCH: ${cert.branch || "RNSIT"}   •   ZERO WASTE COLLECTIVE`
-      : `BRANCH: ${cert.branch || "RNSIT"}   •   VERIFIED CREDENTIAL   •   ZERO WASTE COLLECTIVE`;
-    ctx.font = '700 19px "Plus Jakarta Sans", Arial, sans-serif';
-    const metaW = Math.min(1220, Math.max(540, ctx.measureText(metaLabel).width + 84));
-    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-    drawRoundedRect(ctx, (W - metaW) / 2, 558, metaW, 46, 6);
-    ctx.fill();
-    ctx.strokeStyle = theme.innerBorder;
-    ctx.lineWidth = 1.4;
-    drawRoundedRect(ctx, (W - metaW) / 2, 558, metaW, 46, 6);
-    ctx.stroke();
-
-    ctx.fillStyle = "#2B2219";
-    ctx.fillText(metaLabel, W / 2, 588);
-
-    // 6. Verified Contribution Statement
-    const tierNarrative = tierName === "Top 5 Winner"
-      ? `for securing Rank #${rank || "-"} overall on the RNSIT Sustainability Leaderboard by handcrafting and verifying ${verifiedBags} newspaper bags, replacing single-use plastic across Bengaluru's Kadalekayi Parishe 2026 (AICTE Activity Points aligned).`
-      : tierName === "Sustainability Champion"
-        ? `for earning the Sustainability Champion distinction by handcrafting and verifying ${verifiedBags} sturdy newspaper bags (20+ milestone), advancing plastic-free street vending at Kadalekayi Parishe 2026 (AICTE Activity Points aligned).`
-        : `for contributing ${verifiedBags} desk-verified handmade newspaper bags toward the Plastic-Free Kadalekayi Parishe 2026 sustainability drive hosted by RNSIT MUNSoc (AICTE Activity 10 & 15 aligned).`;
-
-    ctx.fillStyle = "#3A3128";
-    ctx.font = '400 23px "Plus Jakarta Sans", Arial, sans-serif';
-    const bodyLines = wrapCanvasText(ctx, tierNarrative, W - 340, 4);
-    let bodyY = 654;
-    bodyLines.forEach((line) => {
-      ctx.fillText(line, W / 2, bodyY);
-      bodyY += 35;
-    });
-
-    // 7. Editorial Metrics Plinth, Multi-Ring Seal & Authorized Signatory
-    const statBoxY = 794;
-    const colW = 390;
-    const leftCenterX = 112 + colW / 2;
-    const rightCenterX = W - 112 - colW / 2;
-
-    // Subtle open editorial plinth lines (top gold hairline + bottom green hairline)
-    const drawPlinthRules = (cx) => {
-      ctx.strokeStyle = theme.accentColor;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(cx - 145, statBoxY + 6);
-      ctx.lineTo(cx + 145, statBoxY + 6);
-      ctx.moveTo(cx - 145, statBoxY + 102);
-      ctx.lineTo(cx + 145, statBoxY + 102);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    };
-
-    drawPlinthRules(leftCenterX);
+    // Fallback procedural card if custom JPG asset fails to load
+    ctx.fillStyle = theme.bgPrimary;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = theme.outerBorder;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(42, 42, W - 84, H - 84);
     ctx.textAlign = "center";
-    ctx.fillStyle = theme.accentColor;
-    ctx.font = '800 13px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText("VERIFIED ECO-CONTRIBUTION", leftCenterX, statBoxY + 28);
     ctx.fillStyle = theme.titleColor;
-    ctx.font = '700 36px Georgia, "Playfair Display", serif';
-    ctx.fillText(`${verifiedBags} BAGS`, leftCenterX, statBoxY + 68);
-    ctx.fillStyle = "#5C4A38";
-    ctx.font = '600 13px "Plus Jakarta Sans", Arial, sans-serif';
-    const statSub = tierName === "Top 5 Winner" && rank > 0
-      ? `Overall Leaderboard Rank #${rank}`
-      : tierName === "Sustainability Champion"
-        ? "20+ Bags Sustainability Milestone"
-        : "AICTE Activity 10 & 15 Verified";
-    ctx.fillText(statSub, leftCenterX, statBoxY + 90);
-
-    // Center Multi-Ring Seal
-    const sealX = W / 2;
-    const sealY = 850;
-    ctx.beginPath();
-    ctx.arc(sealX, sealY, 68, 0, Math.PI * 2);
-    ctx.fillStyle = theme.sealBg;
-    ctx.fill();
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = theme.sealRing;
-    ctx.stroke();
-
-    ctx.save();
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.arc(sealX, sealY, 57, 0, Math.PI * 2);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = theme.sealRing;
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.fillStyle = theme.sealText;
-    ctx.font = '800 12px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText("RNSIT MUN SOCIETY", sealX, sealY - 22);
-    ctx.font = '700 22px Georgia, "Playfair Display", serif';
-    ctx.fillText(tierName === "Top 5 Winner" && rank > 0 ? `#${rank}` : tierName === "Sustainability Champion" ? "20+" : "KP26", sealX, sealY + 9);
-    ctx.font = '700 11px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText("AUTHENTICATED", sealX, sealY + 32);
-
-    // Right Open Editorial Signatory Block
-    drawPlinthRules(rightCenterX);
-    ctx.fillStyle = theme.titleColor;
-    ctx.font = 'italic 700 25px Georgia, "Playfair Display", serif';
-    ctx.fillText("RNSIT MUN Society", rightCenterX, statBoxY + 40);
-
-    ctx.strokeStyle = "#6F5943";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(rightCenterX - 135, statBoxY + 54);
-    ctx.lineTo(rightCenterX + 135, statBoxY + 54);
-    ctx.stroke();
-
-    ctx.fillStyle = "#2E261E";
-    ctx.font = '700 14px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText("Organizing Committee & Faculty Desk", rightCenterX, statBoxY + 75);
-    ctx.fillStyle = "#5C4A38";
-    ctx.font = '600 13px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText(`Issued ${issueLabel}  •  Bengaluru`, rightCenterX, statBoxY + 94);
-
-    // 8. Tamper-Evident Footer Verification Strip (Zero USN in Verify URL)
-    ctx.fillStyle = theme.sealBg;
-    ctx.fillRect(58, H - 118, W - 116, 54);
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = theme.sealText;
-    ctx.font = '700 16px monospace';
-    ctx.fillText(`TOKEN: ${cert.token || "UNVERIFIED"}`, 86, H - 85);
-
-    ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-    ctx.font = '600 14px "Plus Jakarta Sans", Arial, sans-serif';
-    const compactVerifyUrl = verifyUrl.replace(/^https?:\/\//, "");
-    ctx.fillText(`Verify: ${compactVerifyUrl}`, W - 86, H - 85, W - 560);
-
+    ctx.font = '700 72px Georgia, serif';
+    ctx.fillText(theme.headline, W / 2, 340);
+    ctx.fillStyle = "#1B2C20";
+    ctx.font = '700 66px Georgia, serif';
+    ctx.fillText(recipientName, W / 2, 560);
+    ctx.font = '700 34px Georgia, serif';
+    ctx.fillText(`${displayUsn}  |  ${verifiedBags} Verified Bags${posOrdinal ? `  |  ${posOrdinal} Position` : ""}`, W / 2, 660);
+    ctx.font = '700 24px monospace';
+    ctx.fillText(`VERIFY ID: ${cert.token || "VERIFIED"}`, W / 2, 1340);
     return canvas.toDataURL("image/png");
   }
 
@@ -2547,9 +2459,7 @@
 
         const tierBadge = document.createElement("span");
         tierBadge.className = `cert-tier-pill ${theme.badgeClass}`.trim();
-        tierBadge.textContent = tierName === "Top 5 Winner" && cert.rank
-          ? `Top 5 Winner • Rank #${cert.rank}`
-          : tierName;
+        tierBadge.textContent = formatCertTierLabel(cert, tierName);
 
         headerRow.appendChild(heading);
         headerRow.appendChild(tierBadge);
@@ -2567,12 +2477,7 @@
         dlBtn.className = "btn-submit cert-dl-btn";
         dlBtn.textContent = "Download Verified Certificate (PNG)";
         dlBtn.addEventListener("click", () => {
-          const link = document.createElement("a");
-          link.href = certDataUrl;
-          link.download = `RNSIT_MUNSoc_Verified_${cert.token || "Certificate"}.png`;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
+          triggerCertPngDownload(certDataUrl, `RNSIT_MUNSoc_Verified_${cert.token || "Certificate"}.png`);
         });
 
         card.appendChild(headerRow);
@@ -2676,31 +2581,62 @@
     if (downloadBtn) {
       downloadBtn.addEventListener("click", () => {
         if (!currentCertDataUrl) return;
-        const link = document.createElement("a");
-        link.href = currentCertDataUrl;
-        link.download = currentCertFileName || "RNSIT_MUNSoc_Certificate.png";
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        triggerCertPngDownload(currentCertDataUrl, currentCertFileName);
+        if (currentCertData && currentCertData.token) {
+          autoDownloadedShareTokens.add(currentCertData.token);
+        }
         trackEvent("Certificate_Downloaded");
       });
     }
+
+    const copyTextSafe = async (txt) => {
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(txt);
+        }
+      } catch (err) { /* ignore clipboard denial */ }
+    };
+
+    const tryNativeImageShare = async (shareText) => {
+      const pngFile = dataUrlToPngFile(currentCertDataUrl, currentCertFileName);
+      if (!pngFile || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
+        return false;
+      }
+      try {
+        if (!navigator.canShare({ files: [pngFile] })) return false;
+        await navigator.share({
+          files: [pngFile],
+          title: "RNSIT MUN Society — Plastic-Free Kadalekayi Parishe 2026 Certificate",
+          text: shareText
+        });
+        return true;
+      } catch (err) {
+        return err && err.name === "AbortError";
+      }
+    };
 
     if (shareLinkedInBtn) {
       shareLinkedInBtn.addEventListener("click", async () => {
         if (!currentCertData) return;
         const { linkedInText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
-        try {
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-            await navigator.clipboard.writeText(linkedInText);
+        await copyTextSafe(linkedInText);
+
+        const sharedNative = await tryNativeImageShare(linkedInText);
+        if (!sharedNative) {
+          // Desktop fallback: auto-save Certificate PNG once + open prefilled LinkedIn post composer
+          const tok = currentCertData.token || "local";
+          if (!autoDownloadedShareTokens.has(tok)) {
+            triggerCertPngDownload(currentCertDataUrl, currentCertFileName);
+            autoDownloadedShareTokens.add(tok);
           }
-        } catch (err) { /* ignore clipboard denial */ }
-        const shareUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
-        window.open(shareUrl, "_blank", "noopener,noreferrer");
+          const shareUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
+          window.open(shareUrl, "_blank", "noopener,noreferrer");
+        }
+
         const labelEl = shareLinkedInBtn.querySelector(".cert-btn-text");
         if (labelEl) {
-          labelEl.textContent = "Opened + Copied";
-          setTimeout(() => { labelEl.textContent = "Share on LinkedIn"; }, 2200);
+          labelEl.textContent = sharedNative ? "Shared!" : "PNG Saved • Attach";
+          setTimeout(() => { labelEl.textContent = "Share on LinkedIn"; }, 2600);
         }
         trackEvent("Certificate_Shared_LinkedIn");
       });
@@ -2716,11 +2652,22 @@
     }
 
     if (shareWhatsAppBtn) {
-      shareWhatsAppBtn.addEventListener("click", () => {
+      shareWhatsAppBtn.addEventListener("click", async () => {
         if (!currentCertData) return;
         const { whatsAppText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
-        const waUrl = `https://wa.me/?text=${encodeURIComponent(whatsAppText)}`;
-        window.open(waUrl, "_blank", "noopener,noreferrer");
+        await copyTextSafe(whatsAppText);
+
+        const sharedNative = await tryNativeImageShare(whatsAppText);
+        if (!sharedNative) {
+          const waUrl = `https://wa.me/?text=${encodeURIComponent(whatsAppText)}`;
+          window.open(waUrl, "_blank", "noopener,noreferrer");
+        }
+
+        const labelEl = shareWhatsAppBtn.querySelector(".cert-btn-text");
+        if (labelEl && sharedNative) {
+          labelEl.textContent = "Shared!";
+          setTimeout(() => { labelEl.textContent = "Share on WhatsApp"; }, 2200);
+        }
         trackEvent("Certificate_Shared_WhatsApp");
       });
     }
@@ -2777,9 +2724,7 @@
 
         if (previewImg) previewImg.src = currentCertDataUrl;
         if (tierBadge) {
-          tierBadge.textContent = tierName === "Top 5 Winner" && cert.rank
-            ? `Top 5 Winner • Rank #${cert.rank}`
-            : tierName;
+          tierBadge.textContent = formatCertTierLabel(cert, tierName);
           tierBadge.className = `cert-tier-pill ${theme.badgeClass}`.trim();
         }
         if (tokenDisplay) tokenDisplay.textContent = cert.token || "VERIFIED";
