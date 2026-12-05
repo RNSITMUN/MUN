@@ -2804,32 +2804,26 @@
       shareLinkedInBtn.addEventListener("click", () => {
         if (!currentCertData) return;
         const { linkedInText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
-        const ua = navigator.userAgent || "";
-        const isAndroid = /Android/i.test(ua);
         const isMobile = isMobileBrowser();
-        const webComposerUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
+        const targetShareUrl = currentCertVerifyUrl || window.location.href.split("?")[0].split("#")[0];
+        const certTitle = "Plastic-Free Kadalekayi Parishe 2026 — RNSIT MUNSoc Certificate";
 
         if (isMobile) {
           copyTextSyncWithClipboard(linkedInText);
           if (linkedInDraftBox) linkedInDraftBox.removeAttribute("hidden");
         }
 
-        if (isAndroid) {
-          // Android Chrome/Edge: hand off directly to native LinkedIn app composer with EXTRA_TEXT & web fallback
-          const intentUrl = "intent://#Intent;action=android.intent.action.SEND;type=text/plain;"
-            + "package=com.linkedin.android;"
-            + `S.android.intent.extra.TEXT=${encodeURIComponent(linkedInText)};`
-            + `S.browser_fallback_url=${encodeURIComponent(webComposerUrl)};end;`;
-          window.location.assign(intentUrl);
-        } else {
-          // Desktop & iOS: open Universal Link / web composer directly without forcing web-only login paths
-          window.open(webComposerUrl, "_blank", "noopener,noreferrer");
-        }
+        // Mobile uses /shareArticle (registered LinkedIn App Link like /profile/add, avoiding browser login walls);
+        // Desktop opens /feed/?shareActive=true&text=... with full formatted post prefilled.
+        const shareUrl = isMobile
+          ? `https://www.linkedin.com/shareArticle?mini=true&url=${encodeURIComponent(targetShareUrl)}&title=${encodeURIComponent(certTitle)}&summary=${encodeURIComponent(linkedInText)}`
+          : `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(linkedInText)}`;
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
 
         prepareSharePng(isMobile).then((copiedImg) => {
           flashShareBtnLabel(
             shareLinkedInBtn,
-            isMobile ? (isAndroid ? "Opened App • Text Ready" : "Text Copied • Paste") : (copiedImg ? "Copied PNG • Ctrl+V" : "PNG Saved • Attach"),
+            isMobile ? "Text Copied • Paste" : (copiedImg ? "Copied PNG • Ctrl+V" : "PNG Saved • Attach"),
             "Share on LinkedIn"
           );
         });
