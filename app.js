@@ -19,7 +19,7 @@
     CHAMPION_MIN_BAGS: 20,
     REGISTRATION_OPEN: false,
     SUBMISSIONS_OPEN: false,
-    CERTIFICATES_RELEASED: false,
+    CERTIFICATES_RELEASED: true,
     MAX_FILE_SIZE_MB: 15,
     IMAGE_MAX_DIM: 1280,
     IMAGE_JPEG_QUALITY: 0.84,
@@ -506,7 +506,8 @@
     }
 
     if (action === "certificate" || hash === "#certificate") {
-      if (CONFIG.CERTIFICATES_RELEASED) {
+      const isLocalPreview = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+      if (CONFIG.CERTIFICATES_RELEASED || isLocalPreview) {
         openCertificatePortal();
       } else {
         const statusOverlay = document.getElementById("cert-status-overlay");
@@ -2391,11 +2392,26 @@
   async function renderCertificateCanvas(cert) {
     const BASE_W = 1024;
     const BASE_H = 724;
+    const CERT_DATA_FONT_FAMILY = '"EB Garamond", Georgia, "Times New Roman", serif';
     const { name: tierName, theme } = resolveClientCertTheme(cert);
     const verifiedBags = parseInt(cert.verifiedBags, 10) || 0;
     const posOrdinal = formatPositionOrdinal(cert);
     const recipientName = formatCertDisplayName(cert.fullName || cert.usn || "Participant");
     const displayUsn = cert.usn ? String(cert.usn).trim().toUpperCase() : "VERIFIED CREDENTIAL";
+
+    // Ensure EB Garamond font is loaded cleanly before drawing onto canvas
+    try {
+      if (document.fonts && typeof document.fonts.load === "function") {
+        await Promise.race([
+          Promise.all([
+            document.fonts.load('500 24px "EB Garamond"'),
+            document.fonts.ready
+          ]),
+          new Promise((res) => setTimeout(res, 1500))
+        ]);
+      }
+    } catch (e) { /* proceed with fallback serif if offline */ }
+
     const templateImg = theme.templateSrc ? await loadCertAssetSafe(theme.templateSrc) : null;
 
     // Render at exact 1:1 native pixel resolution of the 2048x1448 template to avoid bilinear blur
@@ -2417,11 +2433,11 @@
       ctx.scale(scaleX, scaleY);
 
       // 1. Full Name on left underline (x: 77..423, center: 250, rule y: 338.5)
-      let nameSize = 23;
-      ctx.font = `700 ${nameSize}px Georgia, "Playfair Display", "Times New Roman", serif`;
+      let nameSize = 24;
+      ctx.font = `500 ${nameSize}px ${CERT_DATA_FONT_FAMILY}`;
       while (ctx.measureText(recipientName).width > 330 && nameSize > 13) {
         nameSize -= 1;
-        ctx.font = `700 ${nameSize}px Georgia, "Playfair Display", "Times New Roman", serif`;
+        ctx.font = `500 ${nameSize}px ${CERT_DATA_FONT_FAMILY}`;
       }
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
@@ -2429,11 +2445,11 @@
       ctx.fillText(recipientName, 250, 332);
 
       // 2. USN on right underline (x: 552..897, center: 724.5, rule y: 339.5)
-      let usnSize = cert.usn ? 20 : 16;
-      ctx.font = `700 ${usnSize}px Georgia, "Times New Roman", serif`;
+      let usnSize = cert.usn ? 21.5 : 17;
+      ctx.font = `500 ${usnSize}px ${CERT_DATA_FONT_FAMILY}`;
       while (ctx.measureText(displayUsn).width > 325 && usnSize > 12) {
         usnSize -= 1;
-        ctx.font = `700 ${usnSize}px Georgia, "Times New Roman", serif`;
+        ctx.font = `500 ${usnSize}px ${CERT_DATA_FONT_FAMILY}`;
       }
       ctx.fillStyle = cert.usn ? "#1B2C20" : "#2D4C37";
       ctx.fillText(displayUsn, 724.5, 332);
@@ -2452,7 +2468,7 @@
           ctx.stroke();
 
           ctx.fillStyle = "#1B2C20";
-          ctx.font = '700 15.5px Georgia, "Times New Roman", serif';
+          ctx.font = `500 17.5px ${CERT_DATA_FONT_FAMILY}`;
           ctx.textAlign = "center";
           ctx.fillText(label, centerX, 374.5);
         };
@@ -2464,8 +2480,8 @@
       // 4. Discreet bottom-left verification token inside margin above border
       if (cert.token) {
         ctx.textAlign = "left";
-        ctx.fillStyle = "rgba(39, 71, 51, 0.78)";
-        ctx.font = '700 9.5px monospace';
+        ctx.fillStyle = "rgba(39, 71, 51, 0.82)";
+        ctx.font = `500 11.5px ${CERT_DATA_FONT_FAMILY}`;
         ctx.fillText(`VERIFY ID: ${cert.token}`, 78, 703);
       }
 
@@ -2481,14 +2497,14 @@
     ctx.strokeRect(42, 42, W - 84, H - 84);
     ctx.textAlign = "center";
     ctx.fillStyle = theme.titleColor;
-    ctx.font = '700 72px Georgia, serif';
+    ctx.font = `500 76px ${CERT_DATA_FONT_FAMILY}`;
     ctx.fillText(theme.headline, W / 2, 340);
     ctx.fillStyle = "#1B2C20";
-    ctx.font = '700 66px Georgia, serif';
+    ctx.font = `500 70px ${CERT_DATA_FONT_FAMILY}`;
     ctx.fillText(recipientName, W / 2, 560);
-    ctx.font = '700 34px Georgia, serif';
+    ctx.font = `500 38px ${CERT_DATA_FONT_FAMILY}`;
     ctx.fillText(`${displayUsn}  |  ${verifiedBags} Verified Bags${posOrdinal ? `  |  ${posOrdinal} Position` : ""}`, W / 2, 660);
-    ctx.font = '700 24px monospace';
+    ctx.font = `500 28px ${CERT_DATA_FONT_FAMILY}`;
     ctx.fillText(`VERIFY ID: ${cert.token || "VERIFIED"}`, W / 2, 1340);
     return canvas.toDataURL("image/png");
   }
@@ -2632,8 +2648,14 @@
     const fbPeanutStatus = document.getElementById("fb-peanut-status");
     const fbRatingGroup = document.getElementById("fb-rating-group");
     const fbWellGroup = document.getElementById("fb-well-group");
+    const fbWellOtherWrap = document.getElementById("fb-well-other-wrap");
+    const fbWellOtherInput = document.getElementById("fb-well-other-text");
+    const fbWellOtherCount = document.getElementById("fb-well-other-count");
     const fbImproveWrap = document.getElementById("fb-improve-wrap");
     const fbImproveGroup = document.getElementById("fb-improve-group");
+    const fbImproveOtherWrap = document.getElementById("fb-improve-other-wrap");
+    const fbImproveOtherInput = document.getElementById("fb-improve-other-text");
+    const fbImproveOtherCount = document.getElementById("fb-improve-other-count");
     const fbBagStatus = document.getElementById("fb-bag-status");
     const fbFutureGroup = document.getElementById("fb-future-group");
     const fbNoteInput = document.getElementById("fb-note");
@@ -2920,11 +2942,30 @@
       }
     };
 
+    const isOtherValid = (selectedSet, otherInput) => {
+      if (!selectedSet.has("Other")) return true;
+      return Boolean(otherInput && otherInput.value.trim().length >= 2);
+    };
+
+    const buildSelectedChipValues = (selectedSet, otherInput) => {
+      const otherVal = otherInput ? otherInput.value.trim().slice(0, 150) : "";
+      return Array.from(selectedSet).map((item) => (
+        item === "Other" && otherVal ? `Other: ${otherVal}` : item
+      ));
+    };
+
+    const resetOtherField = (wrap, input, countEl) => {
+      if (wrap) wrap.setAttribute("hidden", "true");
+      if (input) input.value = "";
+      if (countEl) countEl.textContent = "0 / 150";
+    };
+
     const updateFeedbackButtonState = (isRetry) => {
       if (!fbSubmitBtn) return;
       const needsImprove = fbState.rating > 0 && fbState.rating <= 3;
-      const improveOk = !needsImprove || fbState.couldImprove.size > 0;
-      const ready = Boolean(fbState.rating >= 1 && fbState.workedWell.size > 0 && improveOk && fbState.future >= 1);
+      const wellOk = fbState.workedWell.size > 0 && isOtherValid(fbState.workedWell, fbWellOtherInput);
+      const improveOk = !needsImprove || (fbState.couldImprove.size > 0 && isOtherValid(fbState.couldImprove, fbImproveOtherInput));
+      const ready = Boolean(fbState.rating >= 1 && wellOk && improveOk && fbState.future >= 1);
       fbSubmitBtn.classList.toggle("is-incomplete", !ready);
       const labelEl = fbSubmitBtn.querySelector(".btn-label");
       if (labelEl) {
@@ -2958,12 +2999,14 @@
           btn.setAttribute("aria-pressed", "false");
         });
       }
+      resetOtherField(fbWellOtherWrap, fbWellOtherInput, fbWellOtherCount);
       if (fbImproveGroup) {
         fbImproveGroup.querySelectorAll(".fb-chip").forEach((btn) => {
           btn.classList.remove("is-selected");
           btn.setAttribute("aria-pressed", "false");
         });
       }
+      resetOtherField(fbImproveOtherWrap, fbImproveOtherInput, fbImproveOtherCount);
       if (fbImproveWrap) fbImproveWrap.setAttribute("hidden", "true");
       if (fbBagStatus) fbBagStatus.textContent = "Select 1–5";
       if (fbFutureGroup) {
@@ -3055,6 +3098,7 @@
               c.setAttribute("aria-pressed", "false");
             });
           }
+          resetOtherField(fbImproveOtherWrap, fbImproveOtherInput, fbImproveOtherCount);
         }
       }
       clearInputError("fb-rating");
@@ -3079,28 +3123,44 @@
       });
     }
 
-    const bindChipGroup = (groupEl, targetSet, errorKey) => {
+    const bindChipGroup = (groupEl, targetSet, errorKey, otherWrap, otherInput, otherCount) => {
       if (!groupEl) return;
       groupEl.querySelectorAll(".fb-chip").forEach((chip) => {
         chip.addEventListener("click", () => {
           const val = chip.getAttribute("data-value") || "";
           if (!val) return;
-          if (targetSet.has(val)) {
-            targetSet.delete(val);
-            chip.classList.remove("is-selected");
-            chip.setAttribute("aria-pressed", "false");
-          } else {
+          const willSelect = !targetSet.has(val);
+          if (willSelect) {
             targetSet.add(val);
             chip.classList.add("is-selected");
             chip.setAttribute("aria-pressed", "true");
+          } else {
+            targetSet.delete(val);
+            chip.classList.remove("is-selected");
+            chip.setAttribute("aria-pressed", "false");
+          }
+          if (val === "Other" && otherWrap) {
+            if (willSelect) {
+              otherWrap.removeAttribute("hidden");
+              if (otherInput) otherInput.focus();
+            } else {
+              resetOtherField(otherWrap, otherInput, otherCount);
+            }
           }
           if (errorKey) clearInputError(errorKey);
           updateFeedbackButtonState(false);
         });
       });
+      if (otherInput) {
+        otherInput.addEventListener("input", () => {
+          if (otherCount) otherCount.textContent = `${otherInput.value.length} / 150`;
+          if (errorKey) clearInputError(errorKey);
+          updateFeedbackButtonState(false);
+        });
+      }
     };
-    bindChipGroup(fbWellGroup, fbState.workedWell, "fb-well");
-    bindChipGroup(fbImproveGroup, fbState.couldImprove, "fb-improve");
+    bindChipGroup(fbWellGroup, fbState.workedWell, "fb-well", fbWellOtherWrap, fbWellOtherInput, fbWellOtherCount);
+    bindChipGroup(fbImproveGroup, fbState.couldImprove, "fb-improve", fbImproveOtherWrap, fbImproveOtherInput, fbImproveOtherCount);
 
     if (fbFutureGroup) {
       fbFutureGroup.querySelectorAll(".fb-scale-btn").forEach((btn) => {
@@ -3148,10 +3208,18 @@
         if (fbState.workedWell.size === 0) {
           showInputError("fb-well", "Please choose at least one aspect that worked well.");
           hasErr = true;
-        }
-        if (fbState.rating > 0 && fbState.rating <= 3 && fbState.couldImprove.size === 0) {
-          showInputError("fb-improve", "Required for ratings 3 or below: please select at least one area to improve.");
+        } else if (!isOtherValid(fbState.workedWell, fbWellOtherInput)) {
+          showInputError("fb-well", "Please enter a brief comment for 'Other'.");
           hasErr = true;
+        }
+        if (fbState.rating > 0 && fbState.rating <= 3) {
+          if (fbState.couldImprove.size === 0) {
+            showInputError("fb-improve", "Required for ratings 3 or below: please select at least one area to improve.");
+            hasErr = true;
+          } else if (!isOtherValid(fbState.couldImprove, fbImproveOtherInput)) {
+            showInputError("fb-improve", "Please enter a brief comment for 'Other'.");
+            hasErr = true;
+          }
         }
         if (fbState.future < 1 || fbState.future > 5) {
           showInputError("fb-future", "Please select a 1–5 rating.");
@@ -3168,8 +3236,8 @@
           usn: pendingCertRecord.usn,
           overallRating: fbState.rating,
           ratingLabel: fbState.ratingLabel,
-          workedWell: Array.from(fbState.workedWell),
-          couldImprove: fbState.rating <= 3 ? Array.from(fbState.couldImprove) : [],
+          workedWell: buildSelectedChipValues(fbState.workedWell, fbWellOtherInput),
+          couldImprove: fbState.rating <= 3 ? buildSelectedChipValues(fbState.couldImprove, fbImproveOtherInput) : [],
           futureLikelihood: fbState.future,
           optionalNote: noteVal
         };

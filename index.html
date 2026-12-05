@@ -20,11 +20,11 @@
 
   <link rel="icon" type="image/jpeg" href="assets/paper-bag.jpg">
 
-  <!-- Editorial Google Fonts: Fraunces & Plus Jakarta Sans -->
+  <!-- Editorial Google Fonts: Fraunces, Plus Jakarta Sans & EB Garamond (Certificates) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet">
 
   <link rel="stylesheet" href="styles.css">
@@ -131,7 +131,7 @@
 
           <div class="hero-cta-wrap">
             <button type="button" class="btn-get-cert-locked" id="btn-get-certificate" aria-disabled="true"
-              aria-haspopup="dialog" aria-controls="cert-status-overlay" title="Certificates will be available soon">
+              aria-haspopup="dialog" aria-controls="cert-portal-overlay" title="Verify your USN to unlock and download your certificate">
               <span>Get Certificate</span>
             </button>
             <button type="button" class="btn-register btn-closed-muted" id="btn-hero-register" disabled
@@ -1171,6 +1171,18 @@
                   <span class="fb-check-box" aria-hidden="true"></span>
                   <span>Overall event atmosphere</span>
                 </button>
+                <button type="button" class="fb-chip" aria-pressed="false" data-value="Other" data-other="true">
+                  <span class="fb-check-box" aria-hidden="true"></span>
+                  <span>Other</span>
+                </button>
+              </div>
+              <div class="fb-other-wrap" id="fb-well-other-wrap" hidden>
+                <div class="fb-note-top">
+                  <label for="fb-well-other-text" class="fb-other-label">Please share what worked well <span class="required">*</span></label>
+                  <span class="fb-char-count" id="fb-well-other-count">0 / 150</span>
+                </div>
+                <textarea id="fb-well-other-text" class="field-input fb-other-input" rows="2" maxlength="150"
+                  placeholder="Share briefly what worked well..." autocomplete="off"></textarea>
               </div>
               <span class="field-error" id="err-fb-well"></span>
             </div>
@@ -1202,6 +1214,18 @@
                   <span class="fb-check-box" aria-hidden="true"></span>
                   <span>Verification and photo submission</span>
                 </button>
+                <button type="button" class="fb-chip" aria-pressed="false" data-value="Other" data-other="true">
+                  <span class="fb-check-box" aria-hidden="true"></span>
+                  <span>Other</span>
+                </button>
+              </div>
+              <div class="fb-other-wrap" id="fb-improve-other-wrap" hidden>
+                <div class="fb-note-top">
+                  <label for="fb-improve-other-text" class="fb-other-label">Please share what could be improved <span class="required">*</span></label>
+                  <span class="fb-char-count" id="fb-improve-other-count">0 / 150</span>
+                </div>
+                <textarea id="fb-improve-other-text" class="field-input fb-other-input" rows="2" maxlength="150"
+                  placeholder="Share briefly what could be improved..." autocomplete="off"></textarea>
               </div>
               <span class="field-error" id="err-fb-improve"></span>
             </div>

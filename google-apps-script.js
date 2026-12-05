@@ -1363,13 +1363,13 @@ function handleSubmitFeedback(data) {
   const overallRating = parseInt(data.overallRating, 10) || 0;
   const ratingLabel = String(data.ratingLabel || "").trim();
   const workedWellList = Array.isArray(data.workedWell)
-    ? data.workedWell.map(function (v) { return String(v || "").trim(); }).filter(Boolean)
+    ? data.workedWell.map(function (v) { return sanitizeSheetCellText(v, 180); }).filter(Boolean)
     : [];
   const couldImproveList = Array.isArray(data.couldImprove)
-    ? data.couldImprove.map(function (v) { return String(v || "").trim(); }).filter(Boolean)
+    ? data.couldImprove.map(function (v) { return sanitizeSheetCellText(v, 180); }).filter(Boolean)
     : [];
   const futureLikelihood = parseInt(data.futureLikelihood, 10) || 0;
-  const optionalNote = String(data.optionalNote || "").trim().slice(0, 150);
+  const optionalNote = sanitizeSheetCellText(data.optionalNote || "", 150);
 
   if (!usn) {
     return createJsonResponse({ status: "error", message: "Verified USN is required." });

@@ -828,23 +828,24 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  background-color: var(--color-paper);
-  color: var(--color-peanut);
-  border: 1.5px solid #B8A385;
+  background-color: #724424;
+  color: #FAF6EE;
+  border: 1.5px solid #4A2811;
   border-radius: 3px;
-  padding: 0.88rem 1.25rem;
+  padding: 0.9rem 1.25rem;
   font-family: var(--font-sans);
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(114, 68, 36, 0.08);
-  transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+  box-shadow: 0 5px 14px rgba(94, 53, 22, 0.22);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
 .btn-get-cert-locked:hover {
-  background-color: #F4EAE0;
+  background-color: #5B3318;
+  border-color: #3D1F0B;
   transform: translateY(-1px);
-  box-shadow: 0 5px 14px rgba(114, 68, 36, 0.12);
+  box-shadow: 0 7px 18px rgba(94, 53, 22, 0.28);
 }
 
 .btn-get-cert-active {
@@ -853,24 +854,24 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  background-color: #FFFDF9;
-  color: #5E3516;
-  border: 1.5px solid #874D25;
+  background: linear-gradient(135deg, #5E3516 0%, #724424 100%);
+  color: #FAF6EE;
+  border: 1.5px solid #42220B;
   border-radius: 3px;
   padding: 0.96rem 1.25rem;
   font-family: var(--font-sans);
   font-size: 1.04rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 5px 14px rgba(114, 68, 36, 0.14);
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+  box-shadow: 0 6px 16px rgba(94, 53, 22, 0.26);
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
 .btn-get-cert-active:hover {
-  background-color: #F4EAE0;
-  border-color: #5E3516;
+  background: linear-gradient(135deg, #4E2B11 0%, #61381B 100%);
+  border-color: #351A07;
   transform: translateY(-1px);
-  box-shadow: 0 7px 18px rgba(114, 68, 36, 0.18);
+  box-shadow: 0 8px 20px rgba(94, 53, 22, 0.32);
 }
 
 .cert-portal-modal-box {
@@ -1550,6 +1551,28 @@ a {
 .fb-note-input {
   font-size: 0.79rem;
   padding: 0.4rem 0.6rem;
+}
+
+.fb-other-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+  margin-top: 0.18rem;
+}
+
+.fb-other-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--color-peanut);
+}
+
+.fb-other-input {
+  font-size: 0.79rem;
+  line-height: 1.38;
+  padding: 0.42rem 0.6rem;
+  resize: vertical;
+  min-height: 54px;
+  width: 100%;
 }
 
 .fb-submit-btn.is-incomplete {
