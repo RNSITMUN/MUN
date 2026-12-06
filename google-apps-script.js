@@ -882,23 +882,6 @@ function resolveCertificateTier(bags, rank) {
   return "Participant";
 }
 
-function generateUnguessableToken(existingTokensSet) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const seed = Utilities.getUuid() + "|" + new Date().getTime() + "|" + Math.random();
-    const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed);
-    let hex = "";
-    for (let i = 0; i < digest.length; i++) {
-      const byteVal = (digest[i] + 256) % 256;
-      hex += ("0" + byteVal.toString(16)).slice(-2);
-    }
-    const token = "KP26-" + hex.slice(0, 4).toUpperCase() + "-" + hex.slice(4, 8).toUpperCase() + "-" + hex.slice(8, 12).toUpperCase();
-    if (!existingTokensSet || !existingTokensSet[token]) {
-      return token;
-    }
-  }
-  return "KP26-" + Utilities.getUuid().replace(/-/g, "").slice(0, 12).toUpperCase();
-}
-
 /**
  * ORGANIZER SYNC HELPER (Run from Apps Script Editor after verifying entries in Submissions):
  * Copies only Verified submissions into the "Certificates" tab with frozen Verified Bags, Rank & Tier,
@@ -988,6 +971,10 @@ function syncVerifiedParticipantsForCertificates() {
       const positionLabel = tier === "Top 5 Winner" ? formatOrdinalPosition(rank) : "";
       const existing = existingRowByUsn[item.usn];
 
+      const existingToken = existing && cTokenIdx !== -1 ? String(existing.values[cTokenIdx] || "").trim().toUpperCase() : "";
+      const mintedToken = existingToken || deriveDeterministicCertToken(ss, item.usn);
+      const mintedGenAt = (existing && cGenAtIdx !== -1 && existing.values[cGenAtIdx]) ? existing.values[cGenAtIdx] : now;
+
       const rowMap = {
         "Timestamp": now,
         "Full Name": item.fullName,
@@ -998,8 +985,8 @@ function syncVerifiedParticipantsForCertificates() {
         "Position": positionLabel,
         "Certificate Tier": tier,
         "Verification Status": "Verified",
-        "Verification Token": existing && cTokenIdx !== -1 ? existing.values[cTokenIdx] : "",
-        "Generated At": existing && cGenAtIdx !== -1 ? existing.values[cGenAtIdx] : "",
+        "Verification Token": mintedToken,
+        "Generated At": mintedGenAt,
         "Download Count": existing && cDlCountIdx !== -1 ? (parseInt(existing.values[cDlCountIdx], 10) || 0) : 0
       };
 
@@ -1027,6 +1014,7 @@ function syncVerifiedParticipantsForCertificates() {
     });
 
     SpreadsheetApp.flush();
+    invalidateCertIndexCache();
     Logger.log("Synced " + verifiedList.length + " verified participant(s) to Certificates sheet.");
     return verifiedList.length;
   });
@@ -1071,80 +1059,152 @@ function resolveRowCertMetrics(row, cols) {
   return { verifiedBags: verifiedBags, rank: rank, position: position, tier: tier, existingTierRaw: existingTierRaw };
 }
 
-function findCertRowByUsn(certSheet, usn) {
-  const setupHeaders = certSheet.getLastColumn() > 0
-    ? certSheet.getRange(1, 1, 1, certSheet.getLastColumn()).getValues()[0].map(String)
-    : [];
-  const cols = buildCertHeaderIndexMap(setupHeaders);
-  const rows = certSheet.getDataRange().getValues();
-  let matchRowIdx = -1;
-  const existingTokens = {};
-  for (let i = 1; i < rows.length; i++) {
-    const rowToken = cols.token !== -1 ? String(rows[i][cols.token] || "").trim().toUpperCase() : "";
-    if (rowToken) existingTokens[rowToken] = true;
-    const rowUsn = cols.usn !== -1 ? String(rows[i][cols.usn] || "").trim().toUpperCase() : "";
-    if (rowUsn === usn && matchRowIdx === -1) {
-      matchRowIdx = i;
-    }
+const CERT_INDEX_CACHE_KEY = "kp26_cert_idx_v1";
+const FEEDBACK_USNS_CACHE_KEY = "kp26_fb_usns_v1";
+
+function deriveDeterministicCertToken(ss, usn) {
+  const sheetId = ss && typeof ss.getId === "function" ? ss.getId() : "KP26";
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, "KP26_CERT|" + sheetId + "|" + String(usn || "").toUpperCase());
+  let hex = "";
+  for (let i = 0; i < digest.length; i++) {
+    hex += ("0" + ((digest[i] + 256) % 256).toString(16)).slice(-2);
   }
-  return { rows: rows, cols: cols, matchRowIdx: matchRowIdx, existingTokens: existingTokens };
+  return "KP26-" + hex.slice(0, 4).toUpperCase() + "-" + hex.slice(4, 8).toUpperCase() + "-" + hex.slice(8, 12).toUpperCase();
 }
 
-function validateCertLookupMatch(found, usn, fullNameInput) {
-  if (found.matchRowIdx === -1) {
-    return {
-      errorResponse: createJsonResponse({
-        status: "error",
-        code: "NOT_FOUND",
-        message: "No verified record found for USN " + usn + ". Certificates are issued only for verified submissions."
-      })
-    };
-  }
+function writeChunkedScriptCache(baseKey, obj, ttlSec) {
+  try {
+    if (typeof CacheService === "undefined") return;
+    const cache = CacheService.getScriptCache();
+    const json = JSON.stringify(obj);
+    const chunkSize = 85000;
+    const chunks = Math.ceil(json.length / chunkSize);
+    const toPut = {};
+    toPut[baseKey + "_meta"] = String(chunks);
+    for (let i = 0; i < chunks; i++) {
+      toPut[baseKey + "_" + i] = json.slice(i * chunkSize, (i + 1) * chunkSize);
+    }
+    cache.putAll(toPut, ttlSec || 120);
+  } catch (e) { /* non-fatal cache write */ }
+}
 
-  const cols = found.cols;
-  const row = found.rows[found.matchRowIdx];
-  const rowStatus = cols.status !== -1 ? String(row[cols.status] || "").trim() : "";
-  if (!isApprovedCertificateStatus(rowStatus)) {
-    return {
-      errorResponse: createJsonResponse({
-        status: "error",
-        code: "UNVERIFIED",
-        message: "Certificate cannot be generated for USN " + usn + " (Status: " + (rowStatus || "Unverified") + ")."
-      })
-    };
+function readChunkedScriptCache(baseKey) {
+  try {
+    if (typeof CacheService === "undefined") return null;
+    const cache = CacheService.getScriptCache();
+    const meta = cache.get(baseKey + "_meta");
+    const count = parseInt(meta || "0", 10);
+    if (!count || count < 1 || count > 25) return null;
+    const keys = [];
+    for (let i = 0; i < count; i++) keys.push(baseKey + "_" + i);
+    const map = cache.getAll(keys);
+    let joined = "";
+    for (let i = 0; i < count; i++) {
+      if (!map[keys[i]]) return null;
+      joined += map[keys[i]];
+    }
+    return JSON.parse(joined);
+  } catch (e) {
+    return null;
   }
+}
 
-  const rowName = cols.name !== -1 ? String(row[cols.name] || "").trim() : "";
-  if (fullNameInput) {
-    const normIn = normalizeCertName(fullNameInput);
-    const normSheet = normalizeCertName(rowName);
-    if (normIn.length < 2 || (normSheet && normSheet.indexOf(normIn) === -1 && normIn.indexOf(normSheet) === -1)) {
-      return {
-        errorResponse: createJsonResponse({
-          status: "error",
-          code: "NAME_MISMATCH",
-          message: "Full Name does not match our verified record for USN " + usn + "."
-        })
-      };
+function invalidateCertIndexCache() {
+  try {
+    if (typeof CacheService === "undefined") return;
+    CacheService.getScriptCache().remove(CERT_INDEX_CACHE_KEY + "_meta");
+  } catch (e) { /* ignore */ }
+}
+
+function buildCertIndexSnapshot(ss) {
+  const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
+  if (!certSheet || certSheet.getLastRow() < 2) {
+    return null;
+  }
+  const rows = certSheet.getDataRange().getValues();
+  const cols = buildCertHeaderIndexMap(rows[0].map(String));
+  const byUsn = {};
+  const byToken = {};
+
+  for (let i = 1; i < rows.length; i++) {
+    const usn = cols.usn !== -1 ? String(rows[i][cols.usn] || "").trim().toUpperCase() : "";
+    if (!usn || byUsn[usn]) continue;
+
+    const statusRaw = cols.status !== -1 ? String(rows[i][cols.status] || "").trim() : "";
+    const fullName = cols.name !== -1 ? String(rows[i][cols.name] || "").trim() : "";
+    const branch = cols.branch !== -1 ? String(rows[i][cols.branch] || "").trim() : "";
+    const metrics = resolveRowCertMetrics(rows[i], cols);
+    const sheetToken = cols.token !== -1 ? String(rows[i][cols.token] || "").trim().toUpperCase() : "";
+    const token = sheetToken || deriveDeterministicCertToken(ss, usn);
+    const issuedVal = cols.generatedAt !== -1 ? rows[i][cols.generatedAt] : null;
+    const issuedIso = issuedVal instanceof Date ? issuedVal.toISOString() : "";
+
+    const record = {
+      rowNum: i + 1,
+      dlCol: cols.downloads !== -1 ? cols.downloads + 1 : -1,
+      usn: usn,
+      fullName: fullName,
+      branch: branch,
+      status: statusRaw,
+      approved: isApprovedCertificateStatus(statusRaw),
+      verifiedBags: metrics.verifiedBags,
+      rank: metrics.rank,
+      position: metrics.position,
+      tier: metrics.tier,
+      token: token,
+      issuedIso: issuedIso
+    };
+    byUsn[usn] = record;
+    byToken[token] = usn;
+    if (sheetToken && sheetToken !== token) {
+      byToken[sheetToken] = usn;
     }
   }
 
-  const metrics = resolveRowCertMetrics(row, cols);
-  if (metrics.verifiedBags < 3) {
-    return {
-      errorResponse: createJsonResponse({
-        status: "error",
-        code: "MIN_BAGS_NOT_MET",
-        message: "Minimum 3 verified bags are required for a certificate."
-      })
-    };
-  }
+  const snapshot = { byUsn: byUsn, byToken: byToken };
+  writeChunkedScriptCache(CERT_INDEX_CACHE_KEY, snapshot, 60);
+  return snapshot;
+}
 
-  return { row: row, rowName: rowName, metrics: metrics };
+function getCachedCertIndex(ss) {
+  const cached = readChunkedScriptCache(CERT_INDEX_CACHE_KEY);
+  if (cached && cached.byUsn && cached.byToken) return cached;
+  return buildCertIndexSnapshot(ss);
+}
+
+function getCachedFeedbackUsnsMap(ss) {
+  const cached = readChunkedScriptCache(FEEDBACK_USNS_CACHE_KEY);
+  if (cached) return cached;
+
+  const map = {};
+  const fbSheet = ss.getSheetByName(CONFIG.FEEDBACK_SHEET);
+  if (fbSheet && fbSheet.getLastRow() >= 2) {
+    const rows = fbSheet.getDataRange().getValues();
+    const headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+    const usnIdx = headers.indexOf("usn");
+    if (usnIdx !== -1) {
+      for (let i = 1; i < rows.length; i++) {
+        const u = String(rows[i][usnIdx] || "").trim().toUpperCase();
+        if (u) map[u] = true;
+      }
+    }
+  }
+  writeChunkedScriptCache(FEEDBACK_USNS_CACHE_KEY, map, 180);
+  return map;
+}
+
+function addUsnToFeedbackCache(usn) {
+  try {
+    const map = readChunkedScriptCache(FEEDBACK_USNS_CACHE_KEY);
+    if (map) {
+      map[String(usn || "").trim().toUpperCase()] = true;
+      writeChunkedScriptCache(FEEDBACK_USNS_CACHE_KEY, map, 180);
+    }
+  } catch (e) { /* non-fatal */ }
 }
 
 function handleGetCertificate(data) {
-  const usn = String(data.usn || "").trim().toUpperCase();
+  const usn = String(data.usn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const fullNameInput = String(data.fullName || "").trim();
 
   if (!usn) {
@@ -1155,8 +1215,8 @@ function handleGetCertificate(data) {
   }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
-  if (!certSheet || certSheet.getLastRow() < 2) {
+  const certIndex = getCachedCertIndex(ss);
+  if (!certIndex) {
     return createJsonResponse({
       status: "error",
       code: "NOT_RELEASED",
@@ -1164,114 +1224,79 @@ function handleGetCertificate(data) {
     });
   }
 
-  // Fast lock-free read path first so hundreds of concurrent lookups don't queue on ScriptLock
-  const preFound = findCertRowByUsn(certSheet, usn);
-  const preCheck = validateCertLookupMatch(preFound, usn, fullNameInput);
-  if (preCheck.errorResponse) {
-    return preCheck.errorResponse;
+  const entry = certIndex.byUsn[usn];
+  if (!entry) {
+    return createJsonResponse({
+      status: "error",
+      code: "NOT_FOUND",
+      message: "No verified record found for USN " + usn + ". Certificates are issued only for verified submissions."
+    });
   }
 
-  const preCols = preFound.cols;
-  const preRow = preCheck.row;
-  const preMetrics = preCheck.metrics;
-  const existingToken = preCols.token !== -1 ? String(preRow[preCols.token] || "").trim().toUpperCase() : "";
-  const existingPos = preCols.position !== -1 ? String(preRow[preCols.position] || "").trim() : "";
-  const needsWrite = !existingToken
-    || (preCols.tier !== -1 && preMetrics.existingTierRaw !== preMetrics.tier)
-    || (preCols.position !== -1 && preMetrics.position && existingPos !== preMetrics.position);
+  if (!entry.approved) {
+    return createJsonResponse({
+      status: "error",
+      code: "UNVERIFIED",
+      message: "Certificate cannot be generated for USN " + usn + " (Status: " + (entry.status || "Unverified") + ")."
+    });
+  }
 
-  // If token & metadata are already minted, avoid blocking readers on heavy ScriptLock contention
-  if (!needsWrite) {
-    const issuedVal = preCols.generatedAt !== -1 ? preRow[preCols.generatedAt] : null;
-    const issuedIso = issuedVal instanceof Date ? issuedVal.toISOString() : new Date().toISOString();
-    const rowNum = preFound.matchRowIdx + 1;
-    if (preCols.downloads !== -1 && typeof LockService !== "undefined") {
-      try {
-        const fastLock = LockService.getScriptLock();
-        if (fastLock.tryLock(1500)) {
-          try {
-            const curDl = parseInt(certSheet.getRange(rowNum, preCols.downloads + 1).getValue(), 10) || 0;
-            certSheet.getRange(rowNum, preCols.downloads + 1).setValue(curDl + 1).setNumberFormat("0");
-            SpreadsheetApp.flush();
-          } finally {
-            fastLock.releaseLock();
+  if (fullNameInput) {
+    const normIn = normalizeCertName(fullNameInput);
+    const normSheet = normalizeCertName(entry.fullName);
+    if (normIn.length < 2 || (normSheet && normSheet.indexOf(normIn) === -1 && normIn.indexOf(normSheet) === -1)) {
+      return createJsonResponse({
+        status: "error",
+        code: "NAME_MISMATCH",
+        message: "Full Name does not match our verified record for USN " + usn + "."
+      });
+    }
+  }
+
+  if (entry.verifiedBags < 3) {
+    return createJsonResponse({
+      status: "error",
+      code: "MIN_BAGS_NOT_MET",
+      message: "Minimum 3 verified bags are required for a certificate."
+    });
+  }
+
+  // Non-blocking best-effort download counter (never blocks lookup or triggers SERVER_BUSY under burst traffic)
+  if (entry.dlCol > 0 && entry.rowNum > 1 && typeof LockService !== "undefined") {
+    try {
+      const fastLock = LockService.getScriptLock();
+      if (fastLock.tryLock(25)) {
+        try {
+          const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
+          if (certSheet) {
+            const curDl = parseInt(certSheet.getRange(entry.rowNum, entry.dlCol).getValue(), 10) || 0;
+            certSheet.getRange(entry.rowNum, entry.dlCol).setValue(curDl + 1).setNumberFormat("0");
           }
+        } finally {
+          fastLock.releaseLock();
         }
-      } catch (cntErr) { /* best-effort counter under burst */ }
-    }
-
-    const fbDone = hasFeedbackForUsn(ss, usn);
-    return createJsonResponse({
-      status: "success",
-      feedbackSubmitted: fbDone,
-      certificate: {
-        fullName: preCheck.rowName,
-        usn: usn,
-        branch: preCols.branch !== -1 ? String(preRow[preCols.branch] || "").trim() : "",
-        verifiedBags: preMetrics.verifiedBags,
-        rank: preMetrics.rank,
-        position: preMetrics.position,
-        tier: preMetrics.tier,
-        token: existingToken,
-        issuedAt: issuedIso
       }
-    });
+    } catch (cntErr) { /* non-blocking counter */ }
   }
 
-  // First-time token minting or metadata upgrade acquires ScriptLock safely
-  return withScriptLock(function () {
-    const setup = ensureCertificatesSheet(ss);
-    const cols = buildCertHeaderIndexMap(setup.headers);
-    const found = findCertRowByUsn(certSheet, usn);
-    const check = validateCertLookupMatch(found, usn, fullNameInput);
-    if (check.errorResponse) return check.errorResponse;
+  const fbMap = getCachedFeedbackUsnsMap(ss);
+  const fbDone = Boolean(fbMap[usn]);
 
-    const row = check.row;
-    const metrics = check.metrics;
-    const branch = cols.branch !== -1 ? String(row[cols.branch] || "").trim() : "";
-    const rowNum = found.matchRowIdx + 1;
-    let token = cols.token !== -1 ? String(row[cols.token] || "").trim().toUpperCase() : "";
-    let issuedAtVal = cols.generatedAt !== -1 ? row[cols.generatedAt] : null;
-    const now = new Date();
-
-    if (!token) {
-      token = generateUnguessableToken(found.existingTokens);
-      issuedAtVal = now;
-      if (cols.token !== -1) certSheet.getRange(rowNum, cols.token + 1).setValue(token);
-      if (cols.generatedAt !== -1) certSheet.getRange(rowNum, cols.generatedAt + 1).setValue(issuedAtVal);
+  return createJsonResponse({
+    status: "success",
+    feedbackSubmitted: fbDone,
+    certificate: {
+      fullName: entry.fullName,
+      usn: usn,
+      branch: entry.branch,
+      verifiedBags: entry.verifiedBags,
+      rank: entry.rank,
+      position: entry.position,
+      tier: entry.tier,
+      token: entry.token,
+      issuedAt: entry.issuedIso || new Date().toISOString()
     }
-    if (cols.tier !== -1 && metrics.existingTierRaw !== metrics.tier) {
-      certSheet.getRange(rowNum, cols.tier + 1).setValue(metrics.tier);
-    }
-    if (cols.position !== -1 && metrics.position && String(row[cols.position] || "").trim() !== metrics.position) {
-      certSheet.getRange(rowNum, cols.position + 1).setValue(metrics.position);
-    }
-    if (cols.downloads !== -1) {
-      const prevDl = parseInt(row[cols.downloads], 10) || 0;
-      certSheet.getRange(rowNum, cols.downloads + 1).setValue(prevDl + 1).setNumberFormat("0");
-    }
-
-    SpreadsheetApp.flush();
-
-    const issuedIso = issuedAtVal instanceof Date ? issuedAtVal.toISOString() : now.toISOString();
-    const feedbackSubmitted = hasFeedbackForUsn(ss, usn);
-
-    return createJsonResponse({
-      status: "success",
-      feedbackSubmitted: feedbackSubmitted,
-      certificate: {
-        fullName: check.rowName,
-        usn: usn,
-        branch: branch,
-        verifiedBags: metrics.verifiedBags,
-        rank: metrics.rank,
-        position: metrics.position,
-        tier: metrics.tier,
-        token: token,
-        issuedAt: issuedIso
-      }
-    });
-  }, 25000);
+  });
 }
 
 function sanitizeSheetCellText(raw, maxLen) {
@@ -1387,37 +1412,23 @@ function handleSubmitFeedback(data) {
     return createJsonResponse({ status: "error", message: "Please select how likely you are to join another initiative (1-5)." });
   }
 
-  // Check verified registration + eligibility before acquiring lock
+  // Validate verified eligibility using fast cached index BEFORE acquiring ScriptLock
+  const preSs = SpreadsheetApp.getActiveSpreadsheet();
+  const certIndex = getCachedCertIndex(preSs);
+  const verifiedEntry = certIndex && certIndex.byUsn ? certIndex.byUsn[usn] : null;
+  if (!verifiedEntry || !verifiedEntry.approved) {
+    return createJsonResponse({ status: "error", code: "UNVERIFIED", message: "Feedback can only be submitted for verified participants." });
+  }
 
   return withScriptLock(function () {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
-    if (!certSheet || certSheet.getLastRow() < 2) {
-      return createJsonResponse({ status: "error", code: "UNVERIFIED", message: "Certificate record not found for USN " + usn + "." });
-    }
-
-    const certRows = certSheet.getDataRange().getValues();
-    const cols = buildCertHeaderIndexMap(certRows[0]);
-    let verifiedRow = null;
-    for (let i = 1; i < certRows.length; i++) {
-      const rowUsn = cols.usn !== -1 ? String(certRows[i][cols.usn] || "").trim().toUpperCase() : "";
-      if (rowUsn === usn) {
-        verifiedRow = certRows[i];
-        break;
-      }
-    }
-
-    const rowStatus = verifiedRow && cols.status !== -1 ? String(verifiedRow[cols.status] || "").trim() : "";
-    if (!verifiedRow || !isApprovedCertificateStatus(rowStatus)) {
-      return createJsonResponse({ status: "error", code: "UNVERIFIED", message: "Feedback can only be submitted for verified participants." });
-    }
-
     const fbSetup = ensureFeedbackSheet(ss);
     const fbSheet = fbSetup.sheet;
     const fbHeaders = fbSetup.headers;
 
     // Prevent duplicate feedback rows per USN
     if (hasFeedbackForUsn(ss, usn)) {
+      addUsnToFeedbackCache(usn);
       return createJsonResponse({
         status: "success",
         duplicate: true,
@@ -1433,8 +1444,8 @@ function handleSubmitFeedback(data) {
       1: "Poor - several aspects need attention"
     };
 
-    const fullName = cols.name !== -1 ? String(verifiedRow[cols.name] || "").trim() : "";
-    const branch = cols.branch !== -1 ? String(verifiedRow[cols.branch] || "").trim() : "";
+    const fullName = verifiedEntry.fullName || "";
+    const branch = verifiedEntry.branch || "";
 
     const rowDataMap = {
       "Timestamp": new Date(),
@@ -1463,6 +1474,7 @@ function handleSubmitFeedback(data) {
     });
 
     SpreadsheetApp.flush();
+    addUsnToFeedbackCache(usn);
 
     return createJsonResponse({
       status: "success",
@@ -1551,49 +1563,36 @@ function handleVerifyCertificate(data) {
   }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
-  if (!certSheet || certSheet.getLastRow() < 2) {
+  const certIndex = getCachedCertIndex(ss);
+  if (!certIndex || !certIndex.byToken || !certIndex.byToken[token]) {
     return createJsonResponse({ status: "success", valid: false });
   }
 
-  const rows = certSheet.getDataRange().getValues();
-  const cols = buildCertHeaderIndexMap(rows[0]);
-  if (cols.token === -1) {
+  const entry = certIndex.byUsn[certIndex.byToken[token]];
+  if (!entry) {
     return createJsonResponse({ status: "success", valid: false });
   }
+  if (!entry.approved) {
+    return createJsonResponse({ status: "success", valid: false, reason: "revoked" });
+  }
 
-  for (let i = 1; i < rows.length; i++) {
-    const rowToken = String(rows[i][cols.token] || "").trim().toUpperCase();
-    if (rowToken !== token) continue;
-
-    const rowStatus = cols.status !== -1 ? String(rows[i][cols.status] || "").trim() : "";
-    if (!isApprovedCertificateStatus(rowStatus)) {
-      return createJsonResponse({ status: "success", valid: false, reason: "revoked" });
+  // Return verification details using opaque token — never expose raw USN in public verification API
+  const payload = {
+    status: "success",
+    valid: true,
+    certificate: {
+      fullName: entry.fullName,
+      branch: entry.branch,
+      verifiedBags: entry.verifiedBags,
+      rank: entry.rank,
+      position: entry.position,
+      tier: entry.tier,
+      token: entry.token,
+      issuedAt: entry.issuedIso || ""
     }
-
-    const metrics = resolveRowCertMetrics(rows[i], cols);
-    const issuedVal = cols.generatedAt !== -1 ? rows[i][cols.generatedAt] : null;
-
-    // Return verification details using opaque token — never expose raw USN in public verification API
-    const payload = {
-      status: "success",
-      valid: true,
-      certificate: {
-        fullName: cols.name !== -1 ? String(rows[i][cols.name] || "").trim() : "",
-        branch: cols.branch !== -1 ? String(rows[i][cols.branch] || "").trim() : "",
-        verifiedBags: metrics.verifiedBags,
-        rank: metrics.rank,
-        position: metrics.position,
-        tier: metrics.tier,
-        token: rowToken,
-        issuedAt: issuedVal instanceof Date ? issuedVal.toISOString() : ""
-      }
-    };
-    writeScriptCacheJson("cert_tok_" + token, payload, 120);
-    return createJsonResponse(payload);
-  }
-
-  return createJsonResponse({ status: "success", valid: false });
+  };
+  writeScriptCacheJson("cert_tok_" + token, payload, 120);
+  return createJsonResponse(payload);
 }
 
 function formatIstDateKey(dateObj) {

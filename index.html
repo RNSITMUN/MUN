@@ -1079,7 +1079,7 @@
               <textarea id="cert-appeal-text" name="appealMessage" class="field-input cert-appeal-textarea" rows="3"
                 maxlength="350"
                 placeholder="Share details for verification review (e.g., date attended, bag count, desk, or USN correction)..."></textarea>
-              <span class="field-error" id="err-cert-appeal"></span>
+              <span class="field-error" id="err-cert-appeal-text"></span>
               <div class="cert-appeal-success" id="cert-appeal-success" role="status" hidden></div>
               <div class="cert-appeal-actions">
                 <button type="submit" class="btn-submit cert-appeal-btn" id="btn-submit-appeal">
@@ -1287,6 +1287,13 @@
             <div class="cert-result-top">
               <span class="cert-tier-pill" id="cert-tier-badge">Participant</span>
               <span class="cert-token-pill" id="cert-token-display">KP26-XXXX</span>
+            </div>
+            <div class="cert-template-retry-banner" id="cert-template-retry-banner" role="alert" hidden>
+              <div class="cert-draft-head">
+                <span class="cert-goodies-kicker">Slow Network — Background Artwork Pending</span>
+                <button type="button" class="btn-copy-draft" id="btn-retry-cert-template">Retry Full Certificate</button>
+              </div>
+              <p class="cert-draft-hint">Only text loaded because the certificate background timed out on your connection. Tap <strong>Retry Full Certificate</strong> to load the official design.</p>
             </div>
             <div class="cert-canvas-frame">
               <img id="cert-preview-img" src="" alt="Generated RNSIT MUNSoc Certificate" class="cert-preview-img">

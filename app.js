@@ -2163,7 +2163,8 @@
     "Top 5 Winner": {
       tierKey: "top5",
       badgeClass: "tier-top5",
-      templateSrc: "assets/cert-top5win.png",
+      templateSrc: "assets/cert-top5win.webp",
+      templateFallbackSrc: "assets/cert-top5win.png",
       ribbonText: "TOP 5 LEADERBOARD WINNER",
       headline: "Certificate of Appreciation",
       subHeadline: "TOP 5 SUSTAINABILITY LEADER",
@@ -2180,7 +2181,8 @@
     "Sustainability Champion": {
       tierKey: "champion",
       badgeClass: "tier-champion",
-      templateSrc: "assets/cert-appre.png",
+      templateSrc: "assets/cert-appre.webp",
+      templateFallbackSrc: "assets/cert-appre.png",
       ribbonText: "SUSTAINABILITY CHAMPION (20+ BAGS)",
       headline: "Certificate of Appreciation",
       subHeadline: "20+ NEWSPAPER BAGS ACHIEVEMENT",
@@ -2197,7 +2199,8 @@
     "Participant": {
       tierKey: "participant",
       badgeClass: "",
-      templateSrc: "assets/cert-part.png",
+      templateSrc: "assets/cert-part.webp",
+      templateFallbackSrc: "assets/cert-part.png",
       ribbonText: "CERTIFICATE OF PARTICIPATION",
       headline: "Certificate of Participation",
       subHeadline: "VERIFIED ECO-ACTION CONTRIBUTOR",
@@ -2214,11 +2217,24 @@
   };
 
   let currentCertDataUrl = "";
+  let currentCertBlob = null;
   let currentCertFileName = "";
   let currentCertVerifyUrl = "";
   let currentCertData = null;
+  let currentCertUsedFallback = false;
   const certLogoCache = {};
+  const certLogoInFlight = {};
   const autoDownloadedShareTokens = new Set();
+
+  function revokeCurrentCertObjectUrl() {
+    if (currentCertDataUrl && currentCertDataUrl.indexOf("blob:") === 0 && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      try {
+        URL.revokeObjectURL(currentCertDataUrl);
+      } catch (e) { /* ignore revoke errors */ }
+    }
+    currentCertDataUrl = "";
+    currentCertBlob = null;
+  }
 
   function formatPositionOrdinal(cert) {
     const rawPos = String((cert && cert.position) || "").trim();
@@ -2259,9 +2275,9 @@
     }
   }
 
-  function triggerCertPngDownload(dataUrl, fileName) {
-    if (!dataUrl) return;
-    const blob = dataUrlToPngBlob(dataUrl);
+  function triggerCertPngDownload(dataUrl, fileName, prebuiltBlob) {
+    if (!dataUrl && !prebuiltBlob) return;
+    const blob = prebuiltBlob || dataUrlToPngBlob(dataUrl);
     const link = document.createElement("a");
     let objectUrl = "";
     if (blob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
@@ -2341,21 +2357,100 @@
     return { linkedInText, whatsAppText, linkedInProfileUrl };
   }
 
-  function loadCertAssetSafe(src) {
-    if (certLogoCache[src] !== undefined) {
-      return Promise.resolve(certLogoCache[src]);
-    }
+  function loadCertImageOnce(src) {
     return new Promise((resolve) => {
+      let settled = false;
       const img = new Image();
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        resolve(null);
+      }, 20000);
       img.onload = () => {
-        certLogoCache[src] = img;
-        resolve(img);
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          resolve(img);
+        } else {
+          resolve(null);
+        }
       };
       img.onerror = () => {
-        certLogoCache[src] = null;
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         resolve(null);
       };
       img.src = src;
+    });
+  }
+
+  function loadCertAssetSafe(src, maxAttempts = 3) {
+    const cached = certLogoCache[src];
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+      return Promise.resolve(cached);
+    }
+    if (certLogoInFlight[src]) {
+      return certLogoInFlight[src];
+    }
+
+    const promise = (async () => {
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const fetchUrl = attempt === 1
+          ? src
+          : `${src}${src.indexOf("?") === -1 ? "?" : "&"}retry=${attempt}_${Date.now()}`;
+        const img = await loadCertImageOnce(fetchUrl);
+        if (img && img.naturalWidth > 0) {
+          certLogoCache[src] = img;
+          return img;
+        }
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, attempt * 500));
+        }
+      }
+      // Never cache failure permanently so the user can retry without refreshing
+      return null;
+    })().finally(() => {
+      delete certLogoInFlight[src];
+    });
+
+    certLogoInFlight[src] = promise;
+    return promise;
+  }
+
+  function preloadCertTemplateForRecord(cert) {
+    if (!cert) return;
+    const { theme } = resolveClientCertTheme(cert);
+    if (theme && theme.templateSrc) {
+      loadCertAssetSafe(theme.templateSrc, 2).catch(() => {});
+    }
+  }
+
+  function exportCanvasAsPng(canvas) {
+    return new Promise((resolve) => {
+      if (canvas && typeof canvas.toBlob === "function") {
+        canvas.toBlob((blob) => {
+          if (blob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+            resolve({
+              url: URL.createObjectURL(blob),
+              blob
+            });
+            return;
+          }
+          const fallbackUrl = canvas.toDataURL("image/png");
+          resolve({
+            url: fallbackUrl,
+            blob: dataUrlToPngBlob(fallbackUrl)
+          });
+        }, "image/png");
+        return;
+      }
+      const dataUrl = canvas.toDataURL("image/png");
+      resolve({
+        url: dataUrl,
+        blob: dataUrlToPngBlob(dataUrl)
+      });
     });
   }
 
@@ -2412,7 +2507,10 @@
       }
     } catch (e) { /* proceed with fallback serif if offline */ }
 
-    const templateImg = theme.templateSrc ? await loadCertAssetSafe(theme.templateSrc) : null;
+    let templateImg = theme.templateSrc ? await loadCertAssetSafe(theme.templateSrc, 2) : null;
+    if (!templateImg && theme.templateFallbackSrc) {
+      templateImg = await loadCertAssetSafe(theme.templateFallbackSrc, 2);
+    }
 
     // Render at exact 1:1 native pixel resolution of the 2048x1448 template to avoid bilinear blur
     const W = templateImg ? Math.max(2048, templateImg.naturalWidth || 2048) : 2048;
@@ -2476,10 +2574,11 @@
       }
 
       ctx.restore();
-      return canvas.toDataURL("image/png");
+      const exported = await exportCanvasAsPng(canvas);
+      return { url: exported.url, blob: exported.blob, usedFallback: false };
     }
 
-    // Fallback procedural card if custom JPG asset fails to load
+    // Fallback procedural card if custom PNG asset still fails to load after retries
     ctx.fillStyle = theme.bgPrimary;
     ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = theme.outerBorder;
@@ -2496,7 +2595,8 @@
     ctx.fillText(`${displayUsn}  |  ${verifiedBags} Verified Bags${posOrdinal ? `  |  ${posOrdinal} Position` : ""}`, W / 2, 660);
     ctx.font = `500 28px ${CERT_DATA_FONT_FAMILY}`;
     ctx.fillText(`VERIFY ID: ${cert.token || "VERIFIED"}`, W / 2, 1340);
-    return canvas.toDataURL("image/png");
+    const fallbackExported = await exportCanvasAsPng(canvas);
+    return { url: fallbackExported.url, blob: fallbackExported.blob, usedFallback: true };
   }
 
   function openCertificatePortal() {
@@ -2519,6 +2619,8 @@
     const thanksBanner = document.getElementById("cert-feedback-thanks");
     const goodiesNote = document.getElementById("cert-goodies-note");
     const linkedInDraftBox = document.getElementById("cert-linkedin-draft");
+    const retryBanner = document.getElementById("cert-template-retry-banner");
+    const previewImg = document.getElementById("cert-preview-img");
     const alertEl = document.getElementById("cert-alert");
     const progressStep = document.getElementById("cert-progress-step");
     const progressLabel = document.getElementById("cert-progress-label");
@@ -2527,14 +2629,17 @@
     portalOverlay.setAttribute("hidden", "true");
     document.body.style.overflow = "";
     hideAlert(alertEl);
-    currentCertDataUrl = "";
+    revokeCurrentCertObjectUrl();
     currentCertData = null;
+    currentCertUsedFallback = false;
+    if (previewImg) previewImg.removeAttribute("src");
     if (ineligibleView) ineligibleView.setAttribute("hidden", "true");
     if (resultView) resultView.setAttribute("hidden", "true");
     if (feedbackView) feedbackView.setAttribute("hidden", "true");
     if (thanksBanner) thanksBanner.setAttribute("hidden", "true");
     if (goodiesNote) goodiesNote.setAttribute("hidden", "true");
     if (linkedInDraftBox) linkedInDraftBox.setAttribute("hidden", "true");
+    if (retryBanner) retryBanner.setAttribute("hidden", "true");
     if (formLookup) formLookup.removeAttribute("hidden");
     if (progressStep) progressStep.textContent = "Step 1 of 2";
     if (progressLabel) progressLabel.textContent = "Verify your USN";
@@ -2558,7 +2663,7 @@
       if (res && res.status === "success" && res.valid && res.certificate) {
         const cert = res.certificate;
         const { name: tierName, theme } = resolveClientCertTheme(cert);
-        const certDataUrl = await renderCertificateCanvas(cert);
+        const rendered = await renderCertificateCanvas(cert);
 
         card.className = "cert-verify-card";
 
@@ -2579,7 +2684,7 @@
         const frame = document.createElement("div");
         frame.className = "cert-canvas-frame";
         const img = document.createElement("img");
-        img.src = certDataUrl;
+        img.src = rendered.url;
         img.alt = `${formatCertDisplayName(cert.fullName)} — Verified RNSIT MUN Society Certificate`;
         img.className = "cert-preview-img";
         frame.appendChild(img);
@@ -2589,7 +2694,7 @@
         dlBtn.className = "btn-submit cert-dl-btn";
         dlBtn.textContent = "Download Verified Certificate (PNG)";
         dlBtn.addEventListener("click", () => {
-          triggerCertPngDownload(certDataUrl, `RNSIT_MUNSoc_Verified_${cert.token || "Certificate"}.png`);
+          triggerCertPngDownload(rendered.url, `RNSIT_MUNSoc_Verified_${cert.token || "Certificate"}.png`, rendered.blob);
         });
 
         card.appendChild(headerRow);
@@ -2658,6 +2763,8 @@
     const goodiesNote = document.getElementById("cert-goodies-note");
     const linkedInDraftBox = document.getElementById("cert-linkedin-draft");
     const copyLinkedInDraftBtn = document.getElementById("btn-copy-linkedin-draft");
+    const templateRetryBanner = document.getElementById("cert-template-retry-banner");
+    const retryTemplateBtn = document.getElementById("btn-retry-cert-template");
     const progressStep = document.getElementById("cert-progress-step");
     const progressLabel = document.getElementById("cert-progress-label");
     const progressFill = document.getElementById("cert-progress-fill");
@@ -2726,8 +2833,8 @@
 
     if (downloadBtn) {
       downloadBtn.addEventListener("click", () => {
-        if (!currentCertDataUrl) return;
-        triggerCertPngDownload(currentCertDataUrl, currentCertFileName);
+        if (!currentCertDataUrl && !currentCertBlob) return;
+        triggerCertPngDownload(currentCertDataUrl, currentCertFileName, currentCertBlob);
         if (currentCertData && currentCertData.token) {
           autoDownloadedShareTokens.add(currentCertData.token);
         }
@@ -2764,7 +2871,7 @@
 
     const copyCertPngToClipboard = async () => {
       try {
-        const blob = dataUrlToPngBlob(currentCertDataUrl);
+        const blob = currentCertBlob || dataUrlToPngBlob(currentCertDataUrl);
         if (blob && navigator.clipboard && typeof navigator.clipboard.write === "function" && typeof ClipboardItem === "function") {
           await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
           return true;
@@ -2775,8 +2882,8 @@
 
     const prepareSharePng = (skipImageClipboard) => {
       const tok = (currentCertData && currentCertData.token) || "local";
-      if (currentCertDataUrl && !autoDownloadedShareTokens.has(tok)) {
-        triggerCertPngDownload(currentCertDataUrl, currentCertFileName);
+      if ((currentCertDataUrl || currentCertBlob) && !autoDownloadedShareTokens.has(tok)) {
+        triggerCertPngDownload(currentCertDataUrl, currentCertFileName, currentCertBlob);
         autoDownloadedShareTokens.add(tok);
       }
       if (skipImageClipboard) return Promise.resolve(false);
@@ -2943,7 +3050,7 @@
         else resultView.setAttribute("hidden", "true");
       }
       if (stage !== "certificate") {
-        currentCertDataUrl = "";
+        revokeCurrentCertObjectUrl();
       }
       if (progressStep && progressLabel && progressFill) {
         if (stage === "lookup") {
@@ -3069,14 +3176,24 @@
       updateFeedbackButtonState(false);
     };
 
+    let lastShownThanks = false;
     const revealCertificateResult = async (cert, showThanks) => {
       currentCertData = cert;
+      lastShownThanks = Boolean(showThanks);
       const { name: tierName, theme } = resolveClientCertTheme(cert);
-      currentCertDataUrl = await renderCertificateCanvas(cert);
+      revokeCurrentCertObjectUrl();
+      const rendered = await renderCertificateCanvas(cert);
+      currentCertDataUrl = rendered.url;
+      currentCertBlob = rendered.blob;
+      currentCertUsedFallback = Boolean(rendered.usedFallback);
       currentCertVerifyUrl = buildCertVerifyUrl(cert.token);
       currentCertFileName = `RNSIT_MUNSoc_Certificate_${cert.token || cert.usn}.png`;
 
       if (previewImg) previewImg.src = currentCertDataUrl;
+      if (templateRetryBanner) {
+        if (currentCertUsedFallback) templateRetryBanner.removeAttribute("hidden");
+        else templateRetryBanner.setAttribute("hidden", "true");
+      }
       if (tierBadge) {
         tierBadge.textContent = formatCertTierLabel(cert, tierName);
         tierBadge.className = `cert-tier-pill ${theme.badgeClass}`.trim();
@@ -3096,8 +3213,23 @@
       }
 
       setPortalStage("certificate");
-      trackEvent("Certificate_Generated", { tier: tierName, bags: cert.verifiedBags });
+      trackEvent("Certificate_Generated", { tier: tierName, bags: cert.verifiedBags, fallback: currentCertUsedFallback });
     };
+
+    if (retryTemplateBtn) {
+      retryTemplateBtn.addEventListener("click", async () => {
+        if (!currentCertData) return;
+        const origLabel = retryTemplateBtn.textContent;
+        retryTemplateBtn.disabled = true;
+        retryTemplateBtn.textContent = "Reloading...";
+        try {
+          await revealCertificateResult(currentCertData, lastShownThanks);
+        } finally {
+          retryTemplateBtn.disabled = false;
+          retryTemplateBtn.textContent = origLabel;
+        }
+      });
+    }
 
     const selectRating = (val, animatePod) => {
       const targetBtn = fbRatingGroup
@@ -3317,7 +3449,8 @@
       hideAlert(alertEl);
       clearAllErrors(formLookup);
 
-      const usn = usnInput ? usnInput.value.trim().toUpperCase() : "";
+      const usn = usnInput ? usnInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+      if (usnInput && usn) usnInput.value = usn;
       const fullName = nameInput ? nameInput.value.trim() : "";
 
       if (!usn || !isValidUSN(usn)) {
@@ -3330,16 +3463,28 @@
         const res = await sendToBackend(
           { action: "get_certificate", usn, fullName },
           {
-            maxRetries: 3,
-            onRetry: (attempt) => updateButtonLoadingLabel(fetchBtn, `High traffic — retrying (${attempt}/3)...`)
+            maxRetries: 4,
+            onRetry: (attempt) => {
+              if (attempt >= 2) updateButtonLoadingLabel(fetchBtn, `Verifying (${attempt}/4)...`);
+            }
           }
         );
 
         if (!res || res.status !== "success" || !res.certificate) {
+          const errCode = (res && res.code) || "";
+          if (errCode === "NAME_MISMATCH") {
+            showInputError("cert-name", "Name did not match our verified record. Leave Full Name blank to verify using USN alone.");
+            showAlert(alertEl, "error", "Full Name spelling did not match our sheet. Leave Full Name blank and tap Continue.");
+            return;
+          }
+          if (errCode === "SERVER_BUSY" || errCode === "DRIVE_BUSY" || errCode === "NOT_RELEASED" || !res) {
+            showAlert(alertEl, "error", (res && res.message) || "High traffic right now. Please tap Continue again in a moment.");
+            return;
+          }
           resetAppealView({
             usn,
             fullName,
-            code: (res && res.code) || "UNAVAILABLE",
+            code: errCode || "UNAVAILABLE",
             reason: (res && res.message) || "Certificate is unavailable for this USN."
           });
           setPortalStage("ineligible");
@@ -3348,6 +3493,7 @@
 
         const cert = res.certificate;
         pendingCertRecord = cert;
+        preloadCertTemplateForRecord(cert);
 
         // If feedback has already been recorded for this USN, proceed directly without duplicate entry
         if (res.feedbackSubmitted === true) {
@@ -3550,14 +3696,14 @@
           const isBusyCode = result && (result.code === "SERVER_BUSY" || result.code === "DRIVE_BUSY");
           if (isBusyCode && attempt < maxRetries) {
             if (onRetry) onRetry(attempt + 1);
-            await new Promise(r => setTimeout(r, 1400 + Math.random() * 1800));
+            await new Promise(r => setTimeout(r, 550 + attempt * 500 + Math.random() * 500));
             continue;
           }
           return result;
         } catch (err) {
           if (err && err.transient && attempt < maxRetries) {
             if (onRetry) onRetry(attempt + 1);
-            await new Promise(r => setTimeout(r, 1400 + Math.random() * 1800));
+            await new Promise(r => setTimeout(r, 550 + attempt * 500 + Math.random() * 500));
             continue;
           }
           throw err;
