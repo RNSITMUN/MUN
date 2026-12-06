@@ -1020,10 +1020,6 @@ function syncVerifiedParticipantsForCertificates() {
   });
 }
 
-function normalizeCertName(name) {
-  return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
 function buildCertHeaderIndexMap(headers) {
   const lower = headers.map(function (h) { return String(h).trim().toLowerCase(); });
   return {
@@ -1205,7 +1201,6 @@ function addUsnToFeedbackCache(usn) {
 
 function handleGetCertificate(data) {
   const usn = String(data.usn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const fullNameInput = String(data.fullName || "").trim();
 
   if (!usn) {
     return createJsonResponse({
@@ -1239,18 +1234,6 @@ function handleGetCertificate(data) {
       code: "UNVERIFIED",
       message: "Certificate cannot be generated for USN " + usn + " (Status: " + (entry.status || "Unverified") + ")."
     });
-  }
-
-  if (fullNameInput) {
-    const normIn = normalizeCertName(fullNameInput);
-    const normSheet = normalizeCertName(entry.fullName);
-    if (normIn.length < 2 || (normSheet && normSheet.indexOf(normIn) === -1 && normIn.indexOf(normSheet) === -1)) {
-      return createJsonResponse({
-        status: "error",
-        code: "NAME_MISMATCH",
-        message: "Full Name does not match our verified record for USN " + usn + "."
-      });
-    }
   }
 
   if (entry.verifiedBags < 3) {

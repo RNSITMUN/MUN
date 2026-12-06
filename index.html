@@ -1030,7 +1030,7 @@
 
           <form id="form-cert-lookup" class="cert-lookup-form" novalidate>
             <p class="cert-lookup-intro">
-              Enter your verified <strong>USN</strong> (and optionally your Full Name) to verify eligibility for your certificate.
+              Enter your verified <strong>USN</strong> to verify eligibility and download your certificate.
             </p>
             <div class="cert-lookup-grid">
               <div class="form-field">
@@ -1038,12 +1038,6 @@
                 <input type="text" id="cert-usn" name="usn" class="field-input text-upper"
                   placeholder="e.g. 1IB25CS205" required maxlength="10" autocomplete="off">
                 <span class="field-error" id="err-cert-usn"></span>
-              </div>
-              <div class="form-field">
-                <label for="cert-name" class="field-label">Full Name <span class="cert-opt-tag">(Optional)</span></label>
-                <input type="text" id="cert-name" name="fullName" class="field-input"
-                  placeholder="e.g. Shriyanshu Kapsime" autocomplete="name">
-                <span class="field-error" id="err-cert-name"></span>
               </div>
             </div>
             <button type="submit" class="btn-submit btn-block" id="btn-fetch-cert">

@@ -898,12 +898,6 @@ a {
   margin-bottom: 0.95rem;
 }
 
-@media (min-width: 560px) {
-  .cert-lookup-grid {
-    grid-template-columns: 0.9fr 1.1fr;
-  }
-}
-
 .cert-opt-tag {
   font-weight: 600;
   font-size: 0.68rem;

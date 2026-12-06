@@ -2728,7 +2728,6 @@
     const closePortalBtn = document.getElementById("btn-close-cert-portal");
     const formLookup = document.getElementById("form-cert-lookup");
     const usnInput = document.getElementById("cert-usn");
-    const nameInput = document.getElementById("cert-name");
     const alertEl = document.getElementById("cert-alert");
     const fetchBtn = document.getElementById("btn-fetch-cert");
     const ineligibleView = document.getElementById("cert-ineligible-view");
@@ -2826,9 +2825,6 @@
         usnInput.value = usnInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
         clearInputError("cert-usn");
       });
-    }
-    if (nameInput) {
-      nameInput.addEventListener("input", () => clearInputError("cert-name"));
     }
 
     if (downloadBtn) {
@@ -3451,7 +3447,6 @@
 
       const usn = usnInput ? usnInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
       if (usnInput && usn) usnInput.value = usn;
-      const fullName = nameInput ? nameInput.value.trim() : "";
 
       if (!usn || !isValidUSN(usn)) {
         showInputError("cert-usn", "Please enter a valid 10-character USN.");
@@ -3461,7 +3456,7 @@
       setButtonLoading(fetchBtn, true, "Verifying USN...");
       try {
         const res = await sendToBackend(
-          { action: "get_certificate", usn, fullName },
+          { action: "get_certificate", usn },
           {
             maxRetries: 4,
             onRetry: (attempt) => {
@@ -3472,18 +3467,13 @@
 
         if (!res || res.status !== "success" || !res.certificate) {
           const errCode = (res && res.code) || "";
-          if (errCode === "NAME_MISMATCH") {
-            showInputError("cert-name", "Name did not match our verified record. Leave Full Name blank to verify using USN alone.");
-            showAlert(alertEl, "error", "Full Name spelling did not match our sheet. Leave Full Name blank and tap Continue.");
-            return;
-          }
           if (errCode === "SERVER_BUSY" || errCode === "DRIVE_BUSY" || errCode === "NOT_RELEASED" || !res) {
             showAlert(alertEl, "error", (res && res.message) || "High traffic right now. Please tap Continue again in a moment.");
             return;
           }
           resetAppealView({
             usn,
-            fullName,
+            fullName: "",
             code: errCode || "UNAVAILABLE",
             reason: (res && res.message) || "Certificate is unavailable for this USN."
           });
