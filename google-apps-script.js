@@ -24,6 +24,7 @@ const CONFIG = {
   REGISTRATION_SHEET: "Registration",
   SUBMISSIONS_SHEET: "Submissions",
   CERTIFICATES_SHEET: "Certificates",
+  VOLUNTEERS_SHEET: "Volunteers",
   FEEDBACK_SHEET: "Feedback",
   APPEALS_SHEET: "Appeals",
   DRIVE_FOLDER_NAME: "Kadalekayi_Parishe_2026_Uploads",
@@ -31,6 +32,7 @@ const CONFIG = {
   SUBMISSIONS_OPEN: false,
   LEADERBOARD_MIN_BAGS: 30,
   CHAMPION_MIN_BAGS: 20,
+  CERTIFICATES_RELEASED_TRACK_COUNT: false,
   LEADERBOARD_CACHE_KEY: "kadalekayi_lb_30plus_v1",
   LEADERBOARD_CACHE_TTL_SEC: 60
 };
@@ -1056,6 +1058,7 @@ function resolveRowCertMetrics(row, cols) {
 }
 
 const CERT_INDEX_CACHE_KEY = "kp26_cert_idx_v1";
+const VOLUNTEERS_INDEX_CACHE_KEY = "kp26_vol_idx_v1";
 const FEEDBACK_USNS_CACHE_KEY = "kp26_fb_usns_v1";
 
 function deriveDeterministicCertToken(ss, usn) {
@@ -1066,6 +1069,16 @@ function deriveDeterministicCertToken(ss, usn) {
     hex += ("0" + ((digest[i] + 256) % 256).toString(16)).slice(-2);
   }
   return "KP26-" + hex.slice(0, 4).toUpperCase() + "-" + hex.slice(4, 8).toUpperCase() + "-" + hex.slice(8, 12).toUpperCase();
+}
+
+function deriveDeterministicVolunteerToken(ss, usn) {
+  const sheetId = ss && typeof ss.getId === "function" ? ss.getId() : "KP26";
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, "KP26_VOLUNTEER|" + sheetId + "|" + String(usn || "").toUpperCase());
+  let hex = "";
+  for (let i = 0; i < digest.length; i++) {
+    hex += ("0" + ((digest[i] + 256) % 256).toString(16)).slice(-2);
+  }
+  return "KP26V-" + hex.slice(0, 4).toUpperCase() + "-" + hex.slice(4, 8).toUpperCase() + "-" + hex.slice(8, 12).toUpperCase();
 }
 
 function writeChunkedScriptCache(baseKey, obj, ttlSec) {
@@ -1109,7 +1122,118 @@ function invalidateCertIndexCache() {
   try {
     if (typeof CacheService === "undefined") return;
     CacheService.getScriptCache().remove(CERT_INDEX_CACHE_KEY + "_meta");
+    CacheService.getScriptCache().remove(VOLUNTEERS_INDEX_CACHE_KEY + "_meta");
   } catch (e) { /* ignore */ }
+}
+
+/**
+ * ORGANIZER SETUP HELPER (Run once from Apps Script Editor or paste directly):
+ * Creates the "Volunteers" tab with clean frozen Row 1 headers ready for pasting volunteer details.
+ */
+function setupVolunteersSheetTab() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const setup = ensureCanonicalSheet(ss, CONFIG.VOLUNTEERS_SHEET, [
+    "Full Name",
+    "USN",
+    "Branch",
+    "Verification Status",
+    "Verification Token",
+    "Download Count"
+  ]);
+  invalidateCertIndexCache();
+  Logger.log("Volunteers sheet ready: " + setup.sheet.getName());
+  return setup.sheet.getName();
+}
+
+function isVolunteerApprovedStatus(statusStr) {
+  const s = String(statusStr || "").trim().toLowerCase();
+  if (!s) return true; // Curated Volunteers tab rows without an explicit Status default to eligible
+  if (
+    s.indexOf("reject") !== -1 ||
+    s.indexOf("disqual") !== -1 ||
+    s.indexOf("pending") !== -1 ||
+    s.indexOf("inactive") !== -1 ||
+    s.indexOf("revoked") !== -1 ||
+    s === "no"
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function buildVolunteersIndexSnapshot(ss) {
+  const volSheet = ss.getSheetByName(CONFIG.VOLUNTEERS_SHEET);
+  if (!volSheet || volSheet.getLastRow() < 2) {
+    return null;
+  }
+  const rows = volSheet.getDataRange().getValues();
+  const lower = rows[0].map(function (h) { return String(h || "").trim().toLowerCase(); });
+  const findCol = function (candidates) {
+    for (let c = 0; c < candidates.length; c++) {
+      const idx = lower.indexOf(candidates[c]);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const cols = {
+    name: findCol(["full name", "name", "volunteer name"]),
+    usn: findCol(["usn"]),
+    branch: findCol(["branch", "department", "dept"]),
+    status: findCol(["verification status", "status"]),
+    token: findCol(["verification token", "token"]),
+    generatedAt: findCol(["generated at"]),
+    downloads: findCol(["download count", "downloads"])
+  };
+
+  if (cols.usn === -1) {
+    return null;
+  }
+
+  const byUsn = {};
+  const byToken = {};
+
+  for (let i = 1; i < rows.length; i++) {
+    const rawUsn = String(rows[i][cols.usn] || "").trim().toUpperCase();
+    const usn = rawUsn.replace(/[^A-Z0-9]/g, "");
+    if (!usn || byUsn[usn]) continue;
+
+    const statusRaw = cols.status !== -1 ? String(rows[i][cols.status] || "").trim() : "";
+    const fullName = cols.name !== -1 ? String(rows[i][cols.name] || "").trim() : rawUsn;
+    const branch = cols.branch !== -1 ? String(rows[i][cols.branch] || "").trim() : "";
+    const sheetToken = cols.token !== -1 ? String(rows[i][cols.token] || "").trim().toUpperCase() : "";
+    const token = sheetToken || deriveDeterministicVolunteerToken(ss, usn);
+    const issuedVal = cols.generatedAt !== -1 ? rows[i][cols.generatedAt] : null;
+    const issuedIso = issuedVal instanceof Date ? issuedVal.toISOString() : "";
+
+    const record = {
+      rowNum: i + 1,
+      dlCol: cols.downloads !== -1 ? cols.downloads + 1 : -1,
+      usn: usn,
+      displayUsn: rawUsn || usn,
+      fullName: fullName || rawUsn || usn,
+      branch: branch,
+      status: statusRaw,
+      approved: isVolunteerApprovedStatus(statusRaw),
+      token: token,
+      issuedIso: issuedIso
+    };
+    byUsn[usn] = record;
+    byToken[token] = usn;
+    if (sheetToken && sheetToken !== token) {
+      byToken[sheetToken] = usn;
+    }
+  }
+
+  const snapshot = { byUsn: byUsn, byToken: byToken };
+  writeChunkedScriptCache(VOLUNTEERS_INDEX_CACHE_KEY, snapshot, 120);
+  return snapshot;
+}
+
+function getCachedVolunteerIndex(ss) {
+  const cached = readChunkedScriptCache(VOLUNTEERS_INDEX_CACHE_KEY);
+  if (cached && cached.byUsn && cached.byToken) return cached;
+  return buildVolunteersIndexSnapshot(ss);
 }
 
 function buildCertIndexSnapshot(ss) {
@@ -1123,7 +1247,8 @@ function buildCertIndexSnapshot(ss) {
   const byToken = {};
 
   for (let i = 1; i < rows.length; i++) {
-    const usn = cols.usn !== -1 ? String(rows[i][cols.usn] || "").trim().toUpperCase() : "";
+    const rawUsn = cols.usn !== -1 ? String(rows[i][cols.usn] || "").trim().toUpperCase() : "";
+    const usn = rawUsn.replace(/[^A-Z0-9]/g, "");
     if (!usn || byUsn[usn]) continue;
 
     const statusRaw = cols.status !== -1 ? String(rows[i][cols.status] || "").trim() : "";
@@ -1139,6 +1264,7 @@ function buildCertIndexSnapshot(ss) {
       rowNum: i + 1,
       dlCol: cols.downloads !== -1 ? cols.downloads + 1 : -1,
       usn: usn,
+      displayUsn: rawUsn || usn,
       fullName: fullName,
       branch: branch,
       status: statusRaw,
@@ -1158,7 +1284,7 @@ function buildCertIndexSnapshot(ss) {
   }
 
   const snapshot = { byUsn: byUsn, byToken: byToken };
-  writeChunkedScriptCache(CERT_INDEX_CACHE_KEY, snapshot, 60);
+  writeChunkedScriptCache(CERT_INDEX_CACHE_KEY, snapshot, 120);
   return snapshot;
 }
 
@@ -1180,7 +1306,7 @@ function getCachedFeedbackUsnsMap(ss) {
     const usnIdx = headers.indexOf("usn");
     if (usnIdx !== -1) {
       for (let i = 1; i < rows.length; i++) {
-        const u = String(rows[i][usnIdx] || "").trim().toUpperCase();
+        const u = String(rows[i][usnIdx] || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         if (u) map[u] = true;
       }
     }
@@ -1193,10 +1319,52 @@ function addUsnToFeedbackCache(usn) {
   try {
     const map = readChunkedScriptCache(FEEDBACK_USNS_CACHE_KEY);
     if (map) {
-      map[String(usn || "").trim().toUpperCase()] = true;
+      map[String(usn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "")] = true;
       writeChunkedScriptCache(FEEDBACK_USNS_CACHE_KEY, map, 180);
     }
   } catch (e) { /* non-fatal */ }
+}
+
+function bumpSheetDownloadCountNonBlocking(ss, sheetName, rowNum, dlCol) {
+  if (!CONFIG.CERTIFICATES_RELEASED_TRACK_COUNT) return;
+  if (!dlCol || dlCol < 1 || !rowNum || rowNum <= 1 || typeof LockService === "undefined") return;
+  try {
+    const fastLock = LockService.getScriptLock();
+    if (fastLock.tryLock(25)) {
+      try {
+        const targetSheet = ss.getSheetByName(sheetName);
+        if (targetSheet) {
+          const curDl = parseInt(targetSheet.getRange(rowNum, dlCol).getValue(), 10) || 0;
+          targetSheet.getRange(rowNum, dlCol).setValue(curDl + 1).setNumberFormat("0");
+        }
+      } finally {
+        fastLock.releaseLock();
+      }
+    }
+  } catch (cntErr) { /* non-blocking counter */ }
+}
+
+function getUsnLookupCandidates(rawUsn) {
+  const clean = String(rawUsn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!clean) return [];
+  const candidates = [clean];
+  if (clean.length >= 11 && clean.slice(-1) === "T") {
+    candidates.push(clean.slice(0, -1));
+  } else if (clean.length === 10) {
+    candidates.push(clean + "T");
+  }
+  return candidates;
+}
+
+function findEntryByFlexibleUsn(index, rawUsn) {
+  if (!index || !index.byUsn) return null;
+  const candidates = getUsnLookupCandidates(rawUsn);
+  for (let i = 0; i < candidates.length; i++) {
+    if (index.byUsn[candidates[i]]) {
+      return index.byUsn[candidates[i]];
+    }
+  }
+  return null;
 }
 
 function handleGetCertificate(data) {
@@ -1211,7 +1379,9 @@ function handleGetCertificate(data) {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const certIndex = getCachedCertIndex(ss);
-  if (!certIndex) {
+  const volIndex = getCachedVolunteerIndex(ss);
+
+  if (!certIndex && !volIndex) {
     return createJsonResponse({
       status: "error",
       code: "NOT_RELEASED",
@@ -1219,66 +1389,87 @@ function handleGetCertificate(data) {
     });
   }
 
-  const entry = certIndex.byUsn[usn];
-  if (!entry) {
+  const eventEntry = findEntryByFlexibleUsn(certIndex, usn);
+  const volEntry = findEntryByFlexibleUsn(volIndex, usn);
+
+  const certificates = [];
+  let blockedReason = null;
+
+  if (eventEntry) {
+    if (eventEntry.approved && eventEntry.verifiedBags >= 3) {
+      certificates.push({
+        kind: "event",
+        fullName: eventEntry.fullName,
+        usn: eventEntry.displayUsn || usn,
+        branch: eventEntry.branch,
+        verifiedBags: eventEntry.verifiedBags,
+        rank: eventEntry.rank,
+        position: eventEntry.position,
+        tier: eventEntry.tier,
+        token: eventEntry.token,
+        issuedAt: eventEntry.issuedIso || new Date().toISOString()
+      });
+      bumpSheetDownloadCountNonBlocking(ss, CONFIG.CERTIFICATES_SHEET, eventEntry.rowNum, eventEntry.dlCol);
+    } else if (!eventEntry.approved) {
+      blockedReason = {
+        code: "UNVERIFIED",
+        message: "Certificate cannot be generated for USN " + usn + " (Status: " + (eventEntry.status || "Unverified") + ")."
+      };
+    } else {
+      blockedReason = {
+        code: "MIN_BAGS_NOT_MET",
+        message: "Minimum 3 verified bags are required for a certificate."
+      };
+    }
+  }
+
+  if (volEntry) {
+    if (volEntry.approved) {
+      certificates.push({
+        kind: "volunteer",
+        fullName: volEntry.fullName,
+        usn: volEntry.displayUsn || usn,
+        branch: volEntry.branch,
+        verifiedBags: 0,
+        rank: 0,
+        position: "",
+        tier: "Volunteer",
+        token: volEntry.token,
+        issuedAt: volEntry.issuedIso || new Date().toISOString()
+      });
+      bumpSheetDownloadCountNonBlocking(ss, CONFIG.VOLUNTEERS_SHEET, volEntry.rowNum, volEntry.dlCol);
+    } else if (!blockedReason) {
+      blockedReason = {
+        code: "UNVERIFIED",
+        message: "Volunteer certificate cannot be generated for USN " + usn + " (Status: " + (volEntry.status || "Unverified") + ")."
+      };
+    }
+  }
+
+  if (certificates.length === 0) {
+    if (blockedReason) {
+      return createJsonResponse({
+        status: "error",
+        code: blockedReason.code,
+        message: blockedReason.message
+      });
+    }
     return createJsonResponse({
       status: "error",
       code: "NOT_FOUND",
-      message: "No verified record found for USN " + usn + ". Certificates are issued only for verified submissions."
+      message: "No verified record found for USN " + usn + ". Certificates are issued only for verified submissions or volunteers."
     });
-  }
-
-  if (!entry.approved) {
-    return createJsonResponse({
-      status: "error",
-      code: "UNVERIFIED",
-      message: "Certificate cannot be generated for USN " + usn + " (Status: " + (entry.status || "Unverified") + ")."
-    });
-  }
-
-  if (entry.verifiedBags < 3) {
-    return createJsonResponse({
-      status: "error",
-      code: "MIN_BAGS_NOT_MET",
-      message: "Minimum 3 verified bags are required for a certificate."
-    });
-  }
-
-  // Non-blocking best-effort download counter (never blocks lookup or triggers SERVER_BUSY under burst traffic)
-  if (entry.dlCol > 0 && entry.rowNum > 1 && typeof LockService !== "undefined") {
-    try {
-      const fastLock = LockService.getScriptLock();
-      if (fastLock.tryLock(25)) {
-        try {
-          const certSheet = ss.getSheetByName(CONFIG.CERTIFICATES_SHEET);
-          if (certSheet) {
-            const curDl = parseInt(certSheet.getRange(entry.rowNum, entry.dlCol).getValue(), 10) || 0;
-            certSheet.getRange(entry.rowNum, entry.dlCol).setValue(curDl + 1).setNumberFormat("0");
-          }
-        } finally {
-          fastLock.releaseLock();
-        }
-      }
-    } catch (cntErr) { /* non-blocking counter */ }
   }
 
   const fbMap = getCachedFeedbackUsnsMap(ss);
-  const fbDone = Boolean(fbMap[usn]);
+  const usnCandidates = getUsnLookupCandidates(usn);
+  const fbDone = usnCandidates.some(function (k) { return Boolean(fbMap[k]); });
 
   return createJsonResponse({
     status: "success",
     feedbackSubmitted: fbDone,
-    certificate: {
-      fullName: entry.fullName,
-      usn: usn,
-      branch: entry.branch,
-      verifiedBags: entry.verifiedBags,
-      rank: entry.rank,
-      position: entry.position,
-      tier: entry.tier,
-      token: entry.token,
-      issuedAt: entry.issuedIso || new Date().toISOString()
-    }
+    certificate: certificates[0],
+    certificates: certificates
   });
 }
 
@@ -1349,17 +1540,21 @@ function ensureAppealsSheet(ss) {
 }
 
 function hasFeedbackForUsn(ss, usn) {
-  const targetUsn = String(usn || "").trim().toUpperCase();
-  if (!targetUsn) return false;
+  const candidates = getUsnLookupCandidates(usn);
+  if (candidates.length === 0) return false;
 
   const fbSheet = ss.getSheetByName(CONFIG.FEEDBACK_SHEET);
-  if (!fbSheet || fbSheet.getLastRow() < 2) return false;
-  const rows = fbSheet.getDataRange().getValues();
-  const headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  const lastRow = fbSheet ? fbSheet.getLastRow() : 0;
+  if (!fbSheet || lastRow < 2) return false;
+  const headers = fbSheet.getRange(1, 1, 1, fbSheet.getLastColumn()).getValues()[0].map(function (h) {
+    return String(h).trim().toLowerCase();
+  });
   const usnIdx = headers.indexOf("usn");
   if (usnIdx === -1) return false;
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][usnIdx] || "").trim().toUpperCase() === targetUsn) {
+  const usnColValues = fbSheet.getRange(2, usnIdx + 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < usnColValues.length; i++) {
+    const val = String(usnColValues[i][0] || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (val && candidates.indexOf(val) !== -1) {
       return true;
     }
   }
@@ -1367,7 +1562,7 @@ function hasFeedbackForUsn(ss, usn) {
 }
 
 function handleSubmitFeedback(data) {
-  const usn = String(data.usn || "").trim().toUpperCase();
+  const usn = String(data.usn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const overallRating = parseInt(data.overallRating, 10) || 0;
   const ratingLabel = String(data.ratingLabel || "").trim();
   const workedWellList = Array.isArray(data.workedWell)
@@ -1395,12 +1590,28 @@ function handleSubmitFeedback(data) {
     return createJsonResponse({ status: "error", message: "Please select how likely you are to join another initiative (1-5)." });
   }
 
-  // Validate verified eligibility using fast cached index BEFORE acquiring ScriptLock
+  // Validate verified eligibility (event participant OR volunteer) using fast cached index BEFORE acquiring ScriptLock
   const preSs = SpreadsheetApp.getActiveSpreadsheet();
   const certIndex = getCachedCertIndex(preSs);
-  const verifiedEntry = certIndex && certIndex.byUsn ? certIndex.byUsn[usn] : null;
-  if (!verifiedEntry || !verifiedEntry.approved) {
-    return createJsonResponse({ status: "error", code: "UNVERIFIED", message: "Feedback can only be submitted for verified participants." });
+  const volIndex = getCachedVolunteerIndex(preSs);
+  const eventEntry = findEntryByFlexibleUsn(certIndex, usn);
+  const volEntry = findEntryByFlexibleUsn(volIndex, usn);
+  const verifiedEntry = (eventEntry && eventEntry.approved)
+    ? eventEntry
+    : ((volEntry && volEntry.approved) ? volEntry : null);
+  if (!verifiedEntry) {
+    return createJsonResponse({ status: "error", code: "UNVERIFIED", message: "Feedback can only be submitted for verified participants or volunteers." });
+  }
+
+  // Fast duplicate short-circuit via cache before acquiring ScriptLock
+  const preFbMap = getCachedFeedbackUsnsMap(preSs);
+  const fbCandidates = getUsnLookupCandidates(usn);
+  if (fbCandidates.some(function (k) { return Boolean(preFbMap[k]); })) {
+    return createJsonResponse({
+      status: "success",
+      duplicate: true,
+      message: "Thank you for being part of it."
+    });
   }
 
   return withScriptLock(function () {
@@ -1447,16 +1658,6 @@ function handleSubmitFeedback(data) {
       return rowDataMap.hasOwnProperty(col) ? rowDataMap[col] : "";
     });
     fbSheet.appendRow(orderedRow);
-
-    const lastRow = fbSheet.getLastRow();
-    ["Overall Rating", "Future Participation (1-5)"].forEach(function (numCol) {
-      const idx = fbHeaders.indexOf(numCol);
-      if (idx !== -1 && lastRow > 1) {
-        fbSheet.getRange(lastRow, idx + 1).setNumberFormat("0");
-      }
-    });
-
-    SpreadsheetApp.flush();
     addUsnToFeedbackCache(usn);
 
     return createJsonResponse({
@@ -1468,7 +1669,7 @@ function handleSubmitFeedback(data) {
 }
 
 function handleSubmitAppeal(data) {
-  const usn = String(data.usn || "").trim().toUpperCase();
+  const usn = String(data.usn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const submittedName = sanitizeSheetCellText(data.fullName || "", 120);
   const lookupStatus = sanitizeSheetCellText(data.lookupStatus || "UNAVAILABLE", 40);
   const lookupReason = sanitizeSheetCellText(data.lookupReason || "", 240);
@@ -1493,13 +1694,14 @@ function handleSubmitAppeal(data) {
     const appealSheet = appealSetup.sheet;
     const appealHeaders = appealSetup.headers;
 
-    // Prevent repeat spam from the same USN if an appeal row is already logged
-    if (appealSheet.getLastRow() >= 2) {
-      const existingRows = appealSheet.getDataRange().getValues();
+    // Prevent repeat spam from the same USN (single-column read keeps lock hold minimal)
+    const appealLastRow = appealSheet.getLastRow();
+    if (appealLastRow >= 2) {
       const usnColIdx = appealHeaders.map(function (h) { return String(h).trim().toLowerCase(); }).indexOf("usn");
       if (usnColIdx !== -1) {
-        for (let i = 1; i < existingRows.length; i++) {
-          if (String(existingRows[i][usnColIdx] || "").trim().toUpperCase() === usn) {
+        const existingUsns = appealSheet.getRange(2, usnColIdx + 1, appealLastRow - 1, 1).getValues();
+        for (let i = 0; i < existingUsns.length; i++) {
+          if (String(existingUsns[i][0] || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "") === usn) {
             return createJsonResponse({
               status: "success",
               duplicate: true,
@@ -1547,11 +1749,18 @@ function handleVerifyCertificate(data) {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const certIndex = getCachedCertIndex(ss);
-  if (!certIndex || !certIndex.byToken || !certIndex.byToken[token]) {
-    return createJsonResponse({ status: "success", valid: false });
+  const volIndex = getCachedVolunteerIndex(ss);
+
+  let entry = null;
+  let isVolunteerToken = false;
+
+  if (certIndex && certIndex.byToken && certIndex.byToken[token]) {
+    entry = certIndex.byUsn[certIndex.byToken[token]] || null;
+  } else if (volIndex && volIndex.byToken && volIndex.byToken[token]) {
+    entry = volIndex.byUsn[volIndex.byToken[token]] || null;
+    isVolunteerToken = true;
   }
 
-  const entry = certIndex.byUsn[certIndex.byToken[token]];
   if (!entry) {
     return createJsonResponse({ status: "success", valid: false });
   }
@@ -1564,12 +1773,13 @@ function handleVerifyCertificate(data) {
     status: "success",
     valid: true,
     certificate: {
+      kind: isVolunteerToken ? "volunteer" : "event",
       fullName: entry.fullName,
       branch: entry.branch,
-      verifiedBags: entry.verifiedBags,
-      rank: entry.rank,
-      position: entry.position,
-      tier: entry.tier,
+      verifiedBags: isVolunteerToken ? 0 : entry.verifiedBags,
+      rank: isVolunteerToken ? 0 : entry.rank,
+      position: isVolunteerToken ? "" : entry.position,
+      tier: isVolunteerToken ? "Volunteer" : entry.tier,
       token: entry.token,
       issuedAt: entry.issuedIso || ""
     }

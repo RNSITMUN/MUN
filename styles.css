@@ -943,6 +943,53 @@ a {
   border-color: #C89226;
 }
 
+.cert-tier-pill.tier-volunteer {
+  background-color: #EEF2F8;
+  color: #1F3E6B;
+  border-color: #355D96;
+}
+
+.cert-switcher-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+  background-color: #EFE7D8;
+  border: 1px solid #D2C2A6;
+  border-radius: 6px;
+  padding: 0.3rem;
+}
+
+.cert-switcher-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border: 1px solid #D5C6AB;
+  background-color: #FFFDF9;
+  color: var(--color-body);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 0.52rem 0.4rem;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cert-switcher-tab:hover {
+  background-color: #FAF3E6;
+  border-color: #B49A74;
+}
+
+.cert-switcher-tab.is-active {
+  background-color: #274733;
+  color: #FFFDF9;
+  border-color: #1D3727;
+  box-shadow: 0 2px 6px rgba(31, 59, 41, 0.2);
+}
+
 .cert-token-pill {
   font-family: monospace;
   font-size: 0.78rem;

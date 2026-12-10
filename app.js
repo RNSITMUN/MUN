@@ -26,7 +26,9 @@
     BACKEND_TIMEOUT_MS: 35000,
     STORAGE_KEYS: {
       REGISTERED_USNS: "rnsit_munsoc_parishe_reg_usns",
-      SUBMITTED_USNS: "rnsit_munsoc_parishe_sub_usns"
+      SUBMITTED_USNS: "rnsit_munsoc_parishe_sub_usns",
+      FEEDBACK_USNS: "rnsit_munsoc_parishe_fb_usns",
+      PENDING_FEEDBACK: "rnsit_munsoc_parishe_pending_fb"
     },
     BRANCH_SLOT_DAYS: {
       "CSE (AI & ML)": "Wednesday, Dec 2nd",
@@ -163,6 +165,7 @@
     initEventThankYouModal();
     checkUrlRoute();
     initInteractivePeanuts();
+    setTimeout(flushPendingFeedbackQueue, 1500);
   });
 
   // --- 0. INTERACTIVE VIBRATING PEANUTS (MOUSE & TOUCH RESPONSIVE) ---
@@ -2213,27 +2216,120 @@
       sealBg: "#274733",
       sealRing: "#B98A4E",
       sealText: "#FAF6EE"
+    },
+    "Volunteer": {
+      tierKey: "volunteer",
+      badgeClass: "tier-volunteer",
+      templateSrc: "assets/cert-volunteer.webp",
+      templateFallbackSrc: "assets/Volunteers certs.png",
+      ribbonText: "OFFICIAL EVENT VOLUNTEER",
+      headline: "Certificate of Appreciation",
+      subHeadline: "EVENT VOLUNTEER • KADALEKAYI PARISHE 2026",
+      bgPrimary: "#FAF6EE",
+      bgGlow: "#E8EEF7",
+      outerBorder: "#1F3E6B",
+      innerBorder: "#8B5A2B",
+      accentColor: "#355D96",
+      titleColor: "#1F3E6B",
+      sealBg: "#1F3E6B",
+      sealRing: "#C9A154",
+      sealText: "#FAF6EE"
     }
   };
 
   let currentCertDataUrl = "";
   let currentCertBlob = null;
+  let currentCertBlobPromise = null;
   let currentCertFileName = "";
   let currentCertVerifyUrl = "";
   let currentCertData = null;
   let currentCertUsedFallback = false;
   const certLogoCache = {};
   const certLogoInFlight = {};
+  const certRenderCache = {};
   const autoDownloadedShareTokens = new Set();
 
+  function isCachedRenderUrl(url) {
+    if (!url) return false;
+    return Object.keys(certRenderCache).some((k) => certRenderCache[k] && certRenderCache[k].url === url);
+  }
+
   function revokeCurrentCertObjectUrl() {
-    if (currentCertDataUrl && currentCertDataUrl.indexOf("blob:") === 0 && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    if (currentCertDataUrl && currentCertDataUrl.indexOf("blob:") === 0 && !isCachedRenderUrl(currentCertDataUrl) && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
       try {
         URL.revokeObjectURL(currentCertDataUrl);
       } catch (e) { /* ignore revoke errors */ }
     }
     currentCertDataUrl = "";
     currentCertBlob = null;
+    currentCertBlobPromise = null;
+  }
+
+  function normalizeUsnKey(rawUsn) {
+    const clean = String(rawUsn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (clean.length >= 11 && clean.endsWith("T")) return clean.slice(0, -1);
+    return clean;
+  }
+
+  function hasLocalFeedbackSubmitted(rawUsn) {
+    const clean = String(rawUsn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const base = normalizeUsnKey(clean);
+    const list = getStoredUSNs(CONFIG.STORAGE_KEYS.FEEDBACK_USNS);
+    return Boolean((clean && list.includes(clean)) || (base && list.includes(base)));
+  }
+
+  function markLocalFeedbackSubmitted(rawUsn) {
+    const clean = String(rawUsn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const base = normalizeUsnKey(clean);
+    if (clean) saveStoredUSN(CONFIG.STORAGE_KEYS.FEEDBACK_USNS, clean);
+    if (base && base !== clean) saveStoredUSN(CONFIG.STORAGE_KEYS.FEEDBACK_USNS, base);
+  }
+
+  function queuePendingFeedback(payload) {
+    if (!payload || !payload.usn) return;
+    try {
+      const raw = localStorage.getItem(CONFIG.STORAGE_KEYS.PENDING_FEEDBACK);
+      const list = raw ? JSON.parse(raw) : [];
+      const key = normalizeUsnKey(payload.usn);
+      const filtered = Array.isArray(list) ? list.filter((item) => normalizeUsnKey(item && item.usn) !== key) : [];
+      filtered.push(payload);
+      localStorage.setItem(CONFIG.STORAGE_KEYS.PENDING_FEEDBACK, JSON.stringify(filtered.slice(-10)));
+    } catch (e) { /* ignore storage quota */ }
+  }
+
+  let flushingPendingFeedback = false;
+  async function flushPendingFeedbackQueue() {
+    if (flushingPendingFeedback || !isLiveBackendConfigured()) return;
+    flushingPendingFeedback = true;
+    try {
+      const raw = localStorage.getItem(CONFIG.STORAGE_KEYS.PENDING_FEEDBACK);
+      const list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list) || list.length === 0) return;
+
+      const remaining = [];
+      for (const item of list) {
+        if (!item || !item.usn) continue;
+        try {
+          const res = await sendToBackend(item, { maxRetries: 1 });
+          if (!res || res.status !== "success") {
+            remaining.push(item);
+          } else {
+            markLocalFeedbackSubmitted(item.usn);
+          }
+        } catch (err) {
+          remaining.push(item);
+        }
+      }
+      if (remaining.length > 0) {
+        localStorage.setItem(CONFIG.STORAGE_KEYS.PENDING_FEEDBACK, JSON.stringify(remaining));
+      } else {
+        localStorage.removeItem(CONFIG.STORAGE_KEYS.PENDING_FEEDBACK);
+      }
+    } catch (e) {
+      /* ignore */
+    } finally {
+      flushingPendingFeedback = false;
+    }
   }
 
   function formatPositionOrdinal(cert) {
@@ -2307,7 +2403,11 @@
     let achievementLine = "";
     let waHeadline = "";
 
-    if (tierName === "Top 5 Winner") {
+    if (tierName === "Volunteer") {
+      linkedInIntro = `Proud to receive my Certificate of Appreciation for actively volunteering in the Plastic-Free Kadalekayi Parishe 2026: Campus Paper-Bag Making & Sustainability Drive hosted by @RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at @RNS Institute of Technology!`;
+      achievementLine = `Role: Verified Event Volunteer${branchText} supporting campus coordination, bag verification, and a plastic-free Basavanagudi Kadalekayi Parishe (UN SDGs 11, 12, and 17).`;
+      waHeadline = `*Certificate of Appreciation (Event Volunteer)* — honored to volunteer for Plastic-Free Kadalekayi Parishe 2026!`;
+    } else if (tierName === "Top 5 Winner") {
       const posPhrase = posOrdinal ? `${posOrdinal} Position` : `Top 5 Position`;
       linkedInIntro = `Honored to receive the Certificate of Appreciation for securing ${posPhrase} on the RNSIT Sustainability Leaderboard in the Plastic-Free Kadalekayi Parishe 2026 Drive hosted by @RNSIT MUN Society, RNSIT Climate Cell, and The Zero Waste Collective at @RNS Institute of Technology!`;
       achievementLine = `Achievement: ${posPhrase} overall by crafting ${bags} verified handmade paper bags${branchText} toward a plastic-free Basavanagudi Kadalekayi Parishe (UN SDGs 11, 12, and 17).`;
@@ -2332,7 +2432,7 @@
     }
     linkedInParts.push(
       "",
-      "#PlasticFreeKadalekayiParishe #RNSITMUNSociety #RNSIT #RNSITClimateCell #TheZeroWasteCollective #SDG12 #Sustainability"
+      "#PlasticFreeKadalekayiParishe #RNSITMUNSoc #RNSITMUNSociety #RNSIT #RNSITClimateCell #TheZeroWasteCollective #SDG12 #Sustainability"
     );
     const linkedInText = linkedInParts.join("\n");
 
@@ -2346,7 +2446,9 @@
 
     const certUrlName = tierName === "Top 5 Winner" && posOrdinal
       ? `Plastic-Free Kadalekayi Parishe 2026 — ${posOrdinal} Position`
-      : `Plastic-Free Kadalekayi Parishe 2026 — ${tierName}`;
+      : tierName === "Volunteer"
+        ? "Plastic-Free Kadalekayi Parishe 2026 — Event Volunteer"
+        : `Plastic-Free Kadalekayi Parishe 2026 — ${tierName}`;
     const linkedInProfileUrl = "https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME"
       + `&name=${encodeURIComponent(certUrlName)}`
       + `&organizationName=${encodeURIComponent("RNSIT MUN Society")}`
@@ -2419,38 +2521,59 @@
     return promise;
   }
 
-  function preloadCertTemplateForRecord(cert) {
-    if (!cert) return;
-    const { theme } = resolveClientCertTheme(cert);
-    if (theme && theme.templateSrc) {
-      loadCertAssetSafe(theme.templateSrc, 2).catch(() => {});
-    }
+  function preloadCertTemplateForRecord(certsOrCert) {
+    const list = Array.isArray(certsOrCert) ? certsOrCert : [certsOrCert];
+    list.forEach((cert) => {
+      if (!cert) return;
+      const { theme } = resolveClientCertTheme(cert);
+      if (theme && theme.templateSrc) {
+        loadCertAssetSafe(theme.templateSrc, 2).catch(() => {});
+      }
+    });
   }
 
   function exportCanvasAsPng(canvas) {
-    return new Promise((resolve) => {
-      if (canvas && typeof canvas.toBlob === "function") {
-        canvas.toBlob((blob) => {
-          if (blob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-            resolve({
-              url: URL.createObjectURL(blob),
-              blob
-            });
+    if (canvas && typeof canvas.toBlob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      // Fast ~40ms WebP preview URL (at native 3500x2475 / 3000x2121 pixels) while lossless PNG encodes in background
+      const previewPromise = new Promise((resolve) => {
+        canvas.toBlob((previewBlob) => {
+          if (previewBlob && previewBlob.size > 0) {
+            resolve(URL.createObjectURL(previewBlob));
+            return;
+          }
+          resolve("");
+        }, "image/webp", 0.95);
+      });
+
+      const blobPromise = new Promise((resolve) => {
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob && pngBlob.size > 0) {
+            resolve(pngBlob);
             return;
           }
           const fallbackUrl = canvas.toDataURL("image/png");
-          resolve({
-            url: fallbackUrl,
-            blob: dataUrlToPngBlob(fallbackUrl)
-          });
+          resolve(dataUrlToPngBlob(fallbackUrl));
         }, "image/png");
-        return;
-      }
-      const dataUrl = canvas.toDataURL("image/png");
-      resolve({
-        url: dataUrl,
-        blob: dataUrlToPngBlob(dataUrl)
       });
+
+      return previewPromise.then((previewUrl) => {
+        if (previewUrl) {
+          return { url: previewUrl, blob: null, blobPromise };
+        }
+        return blobPromise.then((pngBlob) => ({
+          url: pngBlob ? URL.createObjectURL(pngBlob) : canvas.toDataURL("image/png"),
+          blob: pngBlob,
+          blobPromise: Promise.resolve(pngBlob)
+        }));
+      });
+    }
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const syncBlob = dataUrlToPngBlob(dataUrl);
+    return Promise.resolve({
+      url: dataUrl,
+      blob: syncBlob,
+      blobPromise: Promise.resolve(syncBlob)
     });
   }
 
@@ -2465,15 +2588,21 @@
 
   function formatCertTierLabel(cert, tierName) {
     const pos = formatPositionOrdinal(cert);
+    if (tierName === "Volunteer") return "Event Volunteer";
     if (tierName === "Top 5 Winner" && pos) return `Top 5 Winner • ${pos} Position`;
     if (tierName === "Sustainability Champion") return "Sustainability Champion • 20+ Bags";
     return tierName;
   }
 
   function resolveClientCertTheme(cert) {
+    const kind = String((cert && cert.kind) || "").trim().toLowerCase();
+    const rawTier = String((cert && cert.tier) || "").trim().toLowerCase();
+    if (kind === "volunteer" || rawTier.indexOf("volunteer") !== -1) {
+      return { name: "Volunteer", theme: CERT_THEMES["Volunteer"] };
+    }
+
     const rank = parseInt(String(cert.position || cert.rank || "").replace(/[^0-9]/g, ""), 10) || 0;
     const bags = parseInt(cert.verifiedBags, 10) || 0;
-    const rawTier = String(cert.tier || "").trim().toLowerCase();
 
     if ((rank >= 1 && rank <= 5 && bags >= 30) || rawTier.indexOf("top 5") !== -1 || rawTier === "winner") {
       return { name: "Top 5 Winner", theme: CERT_THEMES["Top 5 Winner"] };
@@ -2484,7 +2613,7 @@
     return { name: "Participant", theme: CERT_THEMES["Participant"] };
   }
 
-  async function renderCertificateCanvas(cert) {
+  async function renderCertificateCanvas(cert, options) {
     const BASE_W = 1024;
     const BASE_H = 724;
     const CERT_DATA_FONT_FAMILY = '"EB Garamond", Georgia, "Times New Roman", serif';
@@ -2493,6 +2622,11 @@
     const posOrdinal = formatPositionOrdinal(cert);
     const recipientName = formatCertDisplayName(cert.fullName || cert.usn || "Participant");
     const displayUsn = cert.usn ? String(cert.usn).trim().toUpperCase() : "VERIFIED CREDENTIAL";
+
+    const cacheKey = `${tierName}|${cert.token || ""}|${recipientName}|${displayUsn}`;
+    if (!(options && options.bypassCache) && certRenderCache[cacheKey] && !certRenderCache[cacheKey].usedFallback) {
+      return certRenderCache[cacheKey];
+    }
 
     // Ensure EB Garamond font is loaded cleanly before drawing onto canvas
     try {
@@ -2575,7 +2709,14 @@
 
       ctx.restore();
       const exported = await exportCanvasAsPng(canvas);
-      return { url: exported.url, blob: exported.blob, usedFallback: false };
+      const resultObj = { url: exported.url, blob: exported.blob, blobPromise: exported.blobPromise, usedFallback: false };
+      if (exported.blobPromise) {
+        exported.blobPromise.then((b) => {
+          if (b) resultObj.blob = b;
+        }).catch(() => {});
+      }
+      certRenderCache[cacheKey] = resultObj;
+      return resultObj;
     }
 
     // Fallback procedural card if custom PNG asset still fails to load after retries
@@ -2596,7 +2737,7 @@
     ctx.font = `500 28px ${CERT_DATA_FONT_FAMILY}`;
     ctx.fillText(`VERIFY ID: ${cert.token || "VERIFIED"}`, W / 2, 1340);
     const fallbackExported = await exportCanvasAsPng(canvas);
-    return { url: fallbackExported.url, blob: fallbackExported.blob, usedFallback: true };
+    return { url: fallbackExported.url, blob: fallbackExported.blob, blobPromise: fallbackExported.blobPromise, usedFallback: true };
   }
 
   function openCertificatePortal() {
@@ -2620,6 +2761,7 @@
     const goodiesNote = document.getElementById("cert-goodies-note");
     const linkedInDraftBox = document.getElementById("cert-linkedin-draft");
     const retryBanner = document.getElementById("cert-template-retry-banner");
+    const switcherBar = document.getElementById("cert-switcher-bar");
     const previewImg = document.getElementById("cert-preview-img");
     const alertEl = document.getElementById("cert-alert");
     const progressStep = document.getElementById("cert-progress-step");
@@ -2633,6 +2775,10 @@
     currentCertData = null;
     currentCertUsedFallback = false;
     if (previewImg) previewImg.removeAttribute("src");
+    if (switcherBar) {
+      switcherBar.textContent = "";
+      switcherBar.setAttribute("hidden", "true");
+    }
     if (ineligibleView) ineligibleView.setAttribute("hidden", "true");
     if (resultView) resultView.setAttribute("hidden", "true");
     if (feedbackView) feedbackView.setAttribute("hidden", "true");
@@ -2656,7 +2802,7 @@
     verifyBody.innerHTML = '<div class="lb-empty-state"><p>Verifying credential token and rendering certificate...</p></div>';
 
     try {
-      const res = await sendToBackend({ action: "verify_certificate", token }, { maxRetries: 3 });
+      const res = await sendToBackend({ action: "verify_certificate", token }, { maxRetries: 4 });
       verifyBody.textContent = "";
 
       const card = document.createElement("div");
@@ -2693,8 +2839,9 @@
         dlBtn.type = "button";
         dlBtn.className = "btn-submit cert-dl-btn";
         dlBtn.textContent = "Download Verified Certificate (PNG)";
-        dlBtn.addEventListener("click", () => {
-          triggerCertPngDownload(rendered.url, `RNSIT_MUNSoc_Verified_${cert.token || "Certificate"}.png`, rendered.blob);
+        dlBtn.addEventListener("click", async () => {
+          const pngBlob = rendered.blob || (rendered.blobPromise ? await rendered.blobPromise : null);
+          triggerCertPngDownload(rendered.url, `RNSIT_MUNSoc_Verified_${cert.token || "Certificate"}.png`, pngBlob);
         });
 
         card.appendChild(headerRow);
@@ -2762,6 +2909,7 @@
     const goodiesNote = document.getElementById("cert-goodies-note");
     const linkedInDraftBox = document.getElementById("cert-linkedin-draft");
     const copyLinkedInDraftBtn = document.getElementById("btn-copy-linkedin-draft");
+    const switcherBar = document.getElementById("cert-switcher-bar");
     const templateRetryBanner = document.getElementById("cert-template-retry-banner");
     const retryTemplateBtn = document.getElementById("btn-retry-cert-template");
     const progressStep = document.getElementById("cert-progress-step");
@@ -2822,15 +2970,30 @@
 
     if (usnInput) {
       usnInput.addEventListener("input", () => {
-        usnInput.value = usnInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+        usnInput.value = usnInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, "");
         clearInputError("cert-usn");
       });
     }
 
+    const ensureCurrentCertPngBlob = async () => {
+      if (currentCertBlob) return currentCertBlob;
+      if (currentCertBlobPromise) {
+        try {
+          const resolvedBlob = await currentCertBlobPromise;
+          if (resolvedBlob) {
+            currentCertBlob = resolvedBlob;
+            return resolvedBlob;
+          }
+        } catch (err) { /* fallback below */ }
+      }
+      return dataUrlToPngBlob(currentCertDataUrl);
+    };
+
     if (downloadBtn) {
-      downloadBtn.addEventListener("click", () => {
-        if (!currentCertDataUrl && !currentCertBlob) return;
-        triggerCertPngDownload(currentCertDataUrl, currentCertFileName, currentCertBlob);
+      downloadBtn.addEventListener("click", async () => {
+        if (!currentCertDataUrl && !currentCertBlob && !currentCertBlobPromise) return;
+        const blob = await ensureCurrentCertPngBlob();
+        triggerCertPngDownload(currentCertDataUrl, currentCertFileName, blob);
         if (currentCertData && currentCertData.token) {
           autoDownloadedShareTokens.add(currentCertData.token);
         }
@@ -2867,7 +3030,7 @@
 
     const copyCertPngToClipboard = async () => {
       try {
-        const blob = currentCertBlob || dataUrlToPngBlob(currentCertDataUrl);
+        const blob = await ensureCurrentCertPngBlob();
         if (blob && navigator.clipboard && typeof navigator.clipboard.write === "function" && typeof ClipboardItem === "function") {
           await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
           return true;
@@ -2876,13 +3039,14 @@
       return false;
     };
 
-    const prepareSharePng = (skipImageClipboard) => {
+    const prepareSharePng = async (skipImageClipboard) => {
       const tok = (currentCertData && currentCertData.token) || "local";
-      if ((currentCertDataUrl || currentCertBlob) && !autoDownloadedShareTokens.has(tok)) {
-        triggerCertPngDownload(currentCertDataUrl, currentCertFileName, currentCertBlob);
+      const blob = await ensureCurrentCertPngBlob();
+      if ((currentCertDataUrl || blob) && !autoDownloadedShareTokens.has(tok)) {
+        triggerCertPngDownload(currentCertDataUrl, currentCertFileName, blob);
         autoDownloadedShareTokens.add(tok);
       }
-      if (skipImageClipboard) return Promise.resolve(false);
+      if (skipImageClipboard) return false;
       return copyCertPngToClipboard();
     };
 
@@ -2899,7 +3063,10 @@
         const { linkedInText } = buildShareMessages(currentCertData, currentCertVerifyUrl);
         const isMobile = isMobileBrowser();
         const targetShareUrl = currentCertVerifyUrl || window.location.href.split("?")[0].split("#")[0];
-        const certTitle = "Plastic-Free Kadalekayi Parishe 2026 — RNSIT MUNSoc Certificate";
+        const { name: activeTier } = resolveClientCertTheme(currentCertData);
+        const certTitle = activeTier === "Volunteer"
+          ? "Plastic-Free Kadalekayi Parishe 2026 — Volunteer Certificate"
+          : "Plastic-Free Kadalekayi Parishe 2026 — RNSIT MUNSoc Certificate";
 
         if (isMobile) {
           copyTextSyncWithClipboard(linkedInText);
@@ -3019,6 +3186,7 @@
     }
 
     let pendingCertRecord = null;
+    let pendingCertList = [];
     let pendingIneligibleContext = null;
     const fbState = {
       rating: 0,
@@ -3173,22 +3341,87 @@
     };
 
     let lastShownThanks = false;
-    const revealCertificateResult = async (cert, showThanks) => {
+    let activeCertIdx = 0;
+    let certRenderSeq = 0;
+
+    const getCertTabLabel = (cert) => {
+      const { name: tName } = resolveClientCertTheme(cert);
+      return tName === "Volunteer" ? "Volunteer Certificate" : "Participation Certificate";
+    };
+
+    const renderSwitcherTabs = (certList, selectedIdx) => {
+      if (!switcherBar) return;
+      switcherBar.textContent = "";
+      if (!Array.isArray(certList) || certList.length <= 1) {
+        switcherBar.setAttribute("hidden", "true");
+        return;
+      }
+      certList.forEach((item, idx) => {
+        const tabBtn = document.createElement("button");
+        tabBtn.type = "button";
+        tabBtn.className = `cert-switcher-tab${idx === selectedIdx ? " is-active" : ""}`;
+        tabBtn.setAttribute("role", "tab");
+        tabBtn.setAttribute("aria-selected", idx === selectedIdx ? "true" : "false");
+        tabBtn.textContent = getCertTabLabel(item);
+        tabBtn.addEventListener("click", () => {
+          if (idx === activeCertIdx) return;
+          revealCertificateResult(certList[idx], false, idx, certList);
+        });
+        switcherBar.appendChild(tabBtn);
+      });
+      switcherBar.removeAttribute("hidden");
+    };
+
+    const revealCertificateResult = async (cert, showThanks, idxOverride, listOverride, renderOpts) => {
+      const mySeq = ++certRenderSeq;
+      const activeList = Array.isArray(listOverride) && listOverride.length
+        ? listOverride
+        : (pendingCertList.length ? pendingCertList : [cert]);
+      activeCertIdx = typeof idxOverride === "number" ? idxOverride : Math.max(0, activeList.indexOf(cert));
       currentCertData = cert;
       lastShownThanks = Boolean(showThanks);
       const { name: tierName, theme } = resolveClientCertTheme(cert);
-      revokeCurrentCertObjectUrl();
-      const rendered = await renderCertificateCanvas(cert);
+      renderSwitcherTabs(activeList, activeCertIdx);
+      if (previewImg && !resultView.hasAttribute("hidden")) {
+        previewImg.style.opacity = "0.55";
+      }
+
+      const rendered = await renderCertificateCanvas(cert, renderOpts);
+      if (mySeq !== certRenderSeq) {
+        if (rendered && rendered.url && rendered.url.indexOf("blob:") === 0 && !isCachedRenderUrl(rendered.url) && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+          try { URL.revokeObjectURL(rendered.url); } catch (e) { /* ignore */ }
+        }
+        return;
+      }
+
+      const prevUrl = currentCertDataUrl;
       currentCertDataUrl = rendered.url;
       currentCertBlob = rendered.blob;
+      currentCertBlobPromise = rendered.blobPromise || null;
+      if (!currentCertBlob && currentCertBlobPromise) {
+        currentCertBlobPromise.then((b) => {
+          if (mySeq === certRenderSeq && b) currentCertBlob = b;
+        }).catch(() => {});
+      }
       currentCertUsedFallback = Boolean(rendered.usedFallback);
       currentCertVerifyUrl = buildCertVerifyUrl(cert.token);
-      currentCertFileName = `RNSIT_MUNSoc_Certificate_${cert.token || cert.usn}.png`;
+      currentCertFileName = tierName === "Volunteer"
+        ? `RNSIT_MUNSoc_Volunteer_Certificate_${cert.token || cert.usn}.png`
+        : `RNSIT_MUNSoc_Certificate_${cert.token || cert.usn}.png`;
 
-      if (previewImg) previewImg.src = currentCertDataUrl;
+      if (previewImg) {
+        previewImg.src = currentCertDataUrl;
+        previewImg.style.opacity = "";
+      }
+      if (prevUrl && prevUrl !== currentCertDataUrl && !isCachedRenderUrl(prevUrl) && prevUrl.indexOf("blob:") === 0 && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+        try { URL.revokeObjectURL(prevUrl); } catch (e) { /* ignore */ }
+      }
       if (templateRetryBanner) {
         if (currentCertUsedFallback) templateRetryBanner.removeAttribute("hidden");
         else templateRetryBanner.setAttribute("hidden", "true");
+      }
+      if (linkedInDraftBox) {
+        linkedInDraftBox.setAttribute("hidden", "true");
       }
       if (tierBadge) {
         tierBadge.textContent = formatCertTierLabel(cert, tierName);
@@ -3201,7 +3434,7 @@
       }
       if (goodiesNote) {
         const verifiedBags = parseInt(cert.verifiedBags, 10) || 0;
-        if (verifiedBags >= (CONFIG.CHAMPION_MIN_BAGS || 20)) {
+        if (tierName !== "Volunteer" && verifiedBags >= (CONFIG.CHAMPION_MIN_BAGS || 20)) {
           goodiesNote.removeAttribute("hidden");
         } else {
           goodiesNote.setAttribute("hidden", "true");
@@ -3219,7 +3452,7 @@
         retryTemplateBtn.disabled = true;
         retryTemplateBtn.textContent = "Reloading...";
         try {
-          await revealCertificateResult(currentCertData, lastShownThanks);
+          await revealCertificateResult(currentCertData, lastShownThanks, activeCertIdx, pendingCertList, { bypassCache: true });
         } finally {
           retryTemplateBtn.disabled = false;
           retryTemplateBtn.textContent = origLabel;
@@ -3415,22 +3648,37 @@
           optionalNote: noteVal
         };
 
-        setButtonLoading(fbSubmitBtn, true, "Saving reflection...");
+        setButtonLoading(fbSubmitBtn, true, "Unlocking certificate...");
         try {
           const fbRes = await sendToBackend(payload, {
-            maxRetries: 3,
-            onRetry: (attempt) => updateButtonLoadingLabel(fbSubmitBtn, `High demand — retrying (${attempt}/3)...`)
+            maxRetries: 2,
+            onRetry: (attempt) => {
+              if (attempt >= 2) updateButtonLoadingLabel(fbSubmitBtn, "Unlocking...");
+            }
           });
-          if (!fbRes || fbRes.status !== "success") {
-            showAlert(alertEl, "error", (fbRes && fbRes.message) || "Could not save your reflection right now. Your selections are preserved — please tap Retry.");
+          if (fbRes && fbRes.status === "success") {
+            markLocalFeedbackSubmitted(pendingCertRecord.usn);
+            trackEvent("Feedback_Submitted", { rating: fbState.rating, future: fbState.future });
+            await revealCertificateResult(pendingCertList[0] || pendingCertRecord, true, 0, pendingCertList);
+            return;
+          }
+          if (fbRes && fbRes.code === "UNVERIFIED") {
+            showAlert(alertEl, "error", fbRes.message || "Feedback can only be submitted for verified participants or volunteers.");
             updateFeedbackButtonState(true);
             return;
           }
-          trackEvent("Feedback_Submitted", { rating: fbState.rating, future: fbState.future });
-          await revealCertificateResult(pendingCertRecord, true);
+          // Transient backend burst/lock contention: queue reflection quietly & unlock already-verified certificate immediately
+          queuePendingFeedback(payload);
+          markLocalFeedbackSubmitted(pendingCertRecord.usn);
+          setTimeout(flushPendingFeedbackQueue, 4000);
+          trackEvent("Feedback_Queued_Unlocked", { rating: fbState.rating, future: fbState.future });
+          await revealCertificateResult(pendingCertList[0] || pendingCertRecord, true, 0, pendingCertList);
         } catch (err) {
-          showAlert(alertEl, "error", "High traffic or connection drop while saving reflection. Your responses are saved below — tap Retry.");
-          updateFeedbackButtonState(true);
+          queuePendingFeedback(payload);
+          markLocalFeedbackSubmitted(pendingCertRecord.usn);
+          setTimeout(flushPendingFeedbackQueue, 4000);
+          trackEvent("Feedback_Queued_Unlocked", { rating: fbState.rating, future: fbState.future });
+          await revealCertificateResult(pendingCertList[0] || pendingCertRecord, true, 0, pendingCertList);
         } finally {
           setButtonLoading(fbSubmitBtn, false);
           updateFeedbackButtonState(Boolean(alertEl && !alertEl.hasAttribute("hidden")));
@@ -3445,11 +3693,12 @@
       hideAlert(alertEl);
       clearAllErrors(formLookup);
 
-      const usn = usnInput ? usnInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
-      if (usnInput && usn) usnInput.value = usn;
+      const rawUsn = usnInput ? usnInput.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "") : "";
+      if (usnInput && rawUsn) usnInput.value = rawUsn;
+      const usn = rawUsn.replace(/[^A-Z0-9]/g, "");
 
       if (!usn || !isValidUSN(usn)) {
-        showInputError("cert-usn", "Please enter a valid 10-character USN.");
+        showInputError("cert-usn", "Please enter a valid USN (e.g. 1IB25CS205 or 1RN26CS000-T).");
         return;
       }
 
@@ -3481,13 +3730,30 @@
           return;
         }
 
-        const cert = res.certificate;
+        const rawList = Array.isArray(res.certificates) && res.certificates.length
+          ? res.certificates
+          : [res.certificate];
+        const typedTempSuffix = /-?T$/i.test(rawUsn) && usn.length >= 11;
+        const certList = rawList.map((item) => {
+          if (!item || !item.usn) return item;
+          const sheetUsn = String(item.usn).trim().toUpperCase();
+          const cleanSheet = sheetUsn.replace(/[^A-Z0-9]/g, "");
+          let finalDisplayUsn = sheetUsn;
+          if (!typedTempSuffix && cleanSheet.length >= 11 && cleanSheet.endsWith("T")) {
+            finalDisplayUsn = sheetUsn.replace(/[-]?T$/i, "");
+          } else if (typedTempSuffix && cleanSheet.length === 10) {
+            finalDisplayUsn = /-T$/i.test(rawUsn) ? `${cleanSheet}-T` : `${cleanSheet}T`;
+          }
+          return Object.assign({}, item, { usn: finalDisplayUsn });
+        });
+        const cert = certList[0];
         pendingCertRecord = cert;
-        preloadCertTemplateForRecord(cert);
+        pendingCertList = certList;
+        preloadCertTemplateForRecord(certList);
 
-        // If feedback has already been recorded for this USN, proceed directly without duplicate entry
-        if (res.feedbackSubmitted === true) {
-          await revealCertificateResult(cert, false);
+        // If feedback has already been recorded for this USN (server or local queue), unlock directly
+        if (res.feedbackSubmitted === true || hasLocalFeedbackSubmitted(usn)) {
+          await revealCertificateResult(cert, false, 0, certList);
           return;
         }
 
@@ -3772,8 +4038,9 @@
 
   // --- 4. HELPERS ---
   function isValidUSN(usn) {
-    const usnRegex = /^[1-4][A-Z0-9]{2}[0-9]{2}[A-Z]{2}[0-9]{3}$/i;
-    return usnRegex.test(usn) || usn.length === 10;
+    const clean = String(usn || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const usnRegex = /^[1-4][A-Z0-9]{2}[0-9]{2}[A-Z]{2}[0-9]{3}[A-Z0-9]{0,2}$/i;
+    return usnRegex.test(clean) || (clean.length >= 10 && clean.length <= 13);
   }
 
   function isValidEmail(email) {
